@@ -1,0 +1,140 @@
+/* Tokens dealt by design-taste-frontend (gaming): palette blue-black-cornflower, type pairing anybody, radius soft. */
+:root {
+  --p-bg: #0a0d14;
+  --p-surface: #131824;
+  --p-ink: #e9edf3;
+  --p-muted: #8891a1;
+  --p-accent: #5ab9fc;
+  --p-accent-ink: #0a0d14;
+  --p-line: #232a3a;
+  --p-warn: #f5b74a;
+  --p-error: #ff7a6b;
+  --font-display: "Anybody Variable", "Anybody", system-ui, sans-serif;
+  --font-text: "Onest Variable", "Onest", system-ui, sans-serif;
+  --font-mono: "Martian Mono", ui-monospace, Consolas, monospace;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --edge: 20px;
+  --gap: 12px;
+
+  color-scheme: dark;
+  background: var(--p-bg);
+  color: var(--p-ink);
+  font: 400 14px/1.5 var(--font-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--p-bg); }
+h1, h2, p, ul { margin: 0; }
+
+.app {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--edge);
+  min-height: 100vh;
+}
+
+.app-head { padding-bottom: 4px; }
+.eyebrow {
+  font: 500 10px/1 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--p-accent);
+}
+.wordmark {
+  margin-top: 8px;
+  font: 500 26px/1.05 var(--font-display);
+  font-stretch: 115%;
+  letter-spacing: -0.02em;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: 16px;
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--r-md);
+}
+.panel-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gap); }
+.panel-title { font: 500 13px/1.3 var(--font-text); color: var(--p-muted); }
+.meta { font: 400 11px/1.3 var(--font-mono); color: var(--p-muted); }
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font: 500 18px/1.3 var(--font-display);
+  font-stretch: 110%;
+  overflow-wrap: anywhere;
+}
+.muted { font: 400 14px/1.4 var(--font-text); color: var(--p-muted); }
+.tag {
+  font: 500 10px/1 var(--font-mono);
+  padding: 4px 6px;
+  border-radius: var(--r-sm);
+  color: var(--p-accent);
+  border: 1px solid color-mix(in srgb, var(--p-accent) 40%, transparent);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 11px/1 var(--font-mono);
+  color: var(--p-muted);
+  white-space: nowrap;
+}
+.chip::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.chip-live { color: var(--p-accent); }
+.chip-live::before { animation: pulse 2.6s ease-in-out infinite; }
+.chip-off { color: #5d6677; }
+
+.actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+
+.btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-sm);
+  font: 500 14px/1 var(--font-text);
+  cursor: pointer;
+  transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+.btn:hover:not(:disabled) { transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: translateY(0) scale(0.98); }
+.btn:focus-visible { outline: 2px solid var(--p-accent); outline-offset: 2px; }
+.btn:disabled { cursor: not-allowed; opacity: 0.38; }
+
+.btn-primary { background: var(--p-accent); color: var(--p-accent-ink); border: 1px solid var(--p-accent); }
+.btn-primary:hover:not(:disabled) { background: #7cc8fd; border-color: #7cc8fd; }
+.btn-quiet { background: transparent; color: var(--p-ink); border: 1px solid var(--p-line); }
+.btn-quiet:hover:not(:disabled) { border-color: var(--p-muted); }
+
+.notice {
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  border: 1px solid var(--p-line);
+}
+.notice-ok { color: var(--p-ink); border-color: color-mix(in srgb, var(--p-accent) 45%, transparent); }
+.notice-error { color: var(--p-error); border-color: color-mix(in srgb, var(--p-error) 45%, transparent); }
+
+.pending { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pending li { font-size: 13px; color: var(--p-warn); }
+
+@keyframes pulse { 50% { opacity: 0.35; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .chip-live::before { transition: none; animation: none; }
+  .btn:hover:not(:disabled), .btn:active:not(:disabled) { transform: none; }
+}

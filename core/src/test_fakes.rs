@@ -1,0 +1,111 @@
+//! Shared fakes for unit tests.
+use crate::ini::IniStore;
+use crate::paths::AppPaths;
+use crate::probe::GameProbe;
+use crate::riot::{RiotApi, Session};
+use crate::store::{MySettings, Snapshot, Store};
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+#[derive(Default)]
+pub struct RiotState {
+    pub logged_in: Option<String>,
+    pub session_error: bool,
+    pub settings: HashMap<String, Value>,
+    pub puts: Vec<(String, Value)>,
+    pub fail_next_puts: usize,
+}
+#[derive(Clone, Default)]
+pub struct FakeRiot(pub Rc<RefCell<RiotState>>);
+impl RiotApi for FakeRiot {
+    fn session(&self) -> anyhow::Result<Option<Session>> {
+        let s = self.0.borrow();
+        if s.session_error {
+            anyhow::bail!("connection refused");
+        }
+        Ok(s.logged_in.clone().map(|p| Session {
+            display_name: format!("{p}#VN2"),
+            puuid: p,
+            access_token: "t".into(),
+            entitlement: "e".into(),
+        }))
+    }
+    fn get_settings(&self, s: &Session) -> anyhow::Result<Value> {
+        Ok(self.0.borrow().settings.get(&s.puuid).cloned().unwrap_or(json!({})))
+    }
+    fn put_settings(&self, s: &Session, v: &Value) -> anyhow::Result<()> {
+        let mut st = self.0.borrow_mut();
+        if st.fail_next_puts > 0 {
+            st.fail_next_puts -= 1;
+            anyhow::bail!("network blip");
+        }
+        st.puts.push((s.puuid.clone(), v.clone()));
+        st.settings.insert(s.puuid.clone(), v.clone());
+        Ok(())
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct FakeProbe(pub Rc<RefCell<bool>>);
+impl GameProbe for FakeProbe {
+    fn game_running(&self) -> bool {
+        *self.0.borrow()
+    }
+}
+
+#[derive(Default)]
+pub struct IniState {
+    pub files: HashMap<String, String>,
+    pub writes: Vec<(String, String)>,
+}
+#[derive(Clone, Default)]
+pub struct FakeIni(pub Rc<RefCell<IniState>>);
+impl IniStore for FakeIni {
+    fn read(&self, puuid: &str) -> anyhow::Result<Option<String>> {
+        Ok(self.0.borrow().files.get(puuid).cloned())
+    }
+    fn write(&self, puuid: &str, content: &str) -> anyhow::Result<bool> {
+        let mut st = self.0.borrow_mut();
+        st.writes.push((puuid.into(), content.into()));
+        st.files.insert(puuid.into(), content.into());
+        Ok(true)
+    }
+}
+
+pub fn mine_server() -> Value { json!({"sens": 0.3}) }
+pub fn owner_server() -> Value { json!({"sens": 0.8}) }
+
+/// I saved my settings ("me"); friend "fr" is logged in with owner settings + owner ini.
+pub struct Rig {
+    pub riot: FakeRiot,
+    pub probe: FakeProbe,
+    pub ini: FakeIni,
+    pub _dir: tempfile::TempDir,
+    pub paths: AppPaths,
+}
+impl Rig {
+    pub fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::under(dir.path());
+        Store::new(paths.clone())
+            .save_mine(&MySettings {
+                puuid: "me".into(),
+                snapshot: Snapshot { server: mine_server(), ini: Some("my-ini".into()) },
+                saved_at: "2026-11-25T21:40:00+07:00".into(),
+            })
+            .unwrap();
+        let riot = FakeRiot::default();
+        {
+            let mut s = riot.0.borrow_mut();
+            s.logged_in = Some("fr".into());
+            s.settings.insert("fr".into(), owner_server());
+        }
+        let ini = FakeIni::default();
+        ini.0.borrow_mut().files.insert("fr".into(), "owner-ini".into());
+        Rig { riot, probe: FakeProbe::default(), ini, _dir: dir, paths }
+    }
+    pub fn store(&self) -> Store { Store::new(self.paths.clone()) }
+    pub fn login(&self, puuid: &str) { self.riot.0.borrow_mut().logged_in = Some(puuid.into()); }
+}
