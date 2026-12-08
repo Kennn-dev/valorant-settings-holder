@@ -1,0 +1,13 @@
+{
+  "bundle": {
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "REPLACE_WITH_PUBLIC_KEY_FROM_RELEASING_MD",
+      "endpoints": [
+        "https://github.com/Kennn-dev/valorant-settings-holder/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

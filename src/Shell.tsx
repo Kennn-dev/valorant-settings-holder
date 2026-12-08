@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getConfig, setConfig, type AppConfig } from "./api";
+import { checkUpdate, getConfig, installUpdate, setConfig, type AppConfig } from "./api";
 import { I18nProvider, useT } from "./i18n";
 import AccountsTab from "./tabs/AccountsTab";
 import SettingsTab from "./tabs/SettingsTab";
@@ -12,7 +12,15 @@ type Tab = "accounts" | "settings";
 function Frame({ config, onChange }: { config: AppConfig; onChange: (c: AppConfig) => void }) {
   const t = useT();
   const [tab, setTab] = useState<Tab>("accounts");
+  const [update, setUpdate] = useState<string | null>(null);
+  const [installing, setInstalling] = useState(false);
   const tabs: Tab[] = ["accounts", "settings"];
+
+  useEffect(() => {
+    checkUpdate()
+      .then((u) => u && setUpdate(u.version))
+      .catch(() => {});
+  }, []);
   return (
     <main className="app">
       <header className="app-head">
@@ -45,6 +53,23 @@ function Frame({ config, onChange }: { config: AppConfig; onChange: (c: AppConfi
           </div>
         </div>
       </header>
+
+      {update && (
+        <div className="update-bar" role="status">
+          <span>{t("update.available", { version: update })}</span>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={installing}
+            onClick={() => {
+              setInstalling(true);
+              installUpdate().catch(() => setInstalling(false));
+            }}
+          >
+            {installing ? t("update.installing") : t("update.install")}
+          </button>
+        </div>
+      )}
 
       <nav className="tabs" role="tablist">
         {tabs.map((k) => (

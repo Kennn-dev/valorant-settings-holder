@@ -181,3 +181,5 @@ button { font: inherit; color: inherit; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .dialog-actions.start { justify-content: flex-start; }
 .btn-danger { background: var(--error); color: #fff; clip-path: var(--clip-sm); }
+
+.update-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); padding: 8px 12px; background: var(--surface-2); border-left: 3px solid var(--accent); font-size: 13px; }

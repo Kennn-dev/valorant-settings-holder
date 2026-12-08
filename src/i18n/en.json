@@ -67,5 +67,8 @@
   "after.none": "Do nothing",
   "after.valorant": "Open Valorant",
   "after.league": "Open League",
-  "after.apply": "Apply my Valorant settings"
+  "after.apply": "Apply my Valorant settings",
+  "update.available": "New version {version}",
+  "update.install": "Update",
+  "update.installing": "Updating…"
 }

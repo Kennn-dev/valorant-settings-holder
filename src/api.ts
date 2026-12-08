@@ -69,6 +69,10 @@ export const logoutRiot = () => invoke<void>("logout_riot");
 export const onAccountsChanged = (cb: () => void) => listen("accounts-changed", () => cb());
 export const onApplyResult = (cb: (r: ApplyResult) => void) => listen<ApplyResult>("apply-result", (e) => cb(e.payload));
 
+// updates
+export const checkUpdate = () => invoke<{ version: string } | null>("check_update");
+export const installUpdate = () => invoke<void>("install_update");
+
 // config
 export const getConfig = () => invoke<AppConfig>("get_config");
 export const setConfig = (config: AppConfig) => invoke<void>("set_config", { config });

@@ -67,5 +67,8 @@
   "after.none": "Không làm gì",
   "after.valorant": "Mở Valorant",
   "after.league": "Mở Liên Minh",
-  "after.apply": "Áp settings Valorant của tôi"
+  "after.apply": "Áp settings Valorant của tôi",
+  "update.available": "Có bản mới {version}",
+  "update.install": "Cập nhật",
+  "update.installing": "Đang cập nhật…"
 }

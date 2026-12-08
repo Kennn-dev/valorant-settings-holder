@@ -1,6 +1,7 @@
 mod app_state;
 mod commands;
 mod errors;
+mod updates;
 
 use app_state::Shared;
 use carrier_core::notify::exit_reminder;
@@ -144,9 +145,14 @@ pub fn run() {
             commands::switch_account,
             commands::logout_riot,
             commands::get_config,
-            commands::set_config
+            commands::set_config,
+            updates::check_update,
+            updates::install_update
         ])
         .setup(move |app| {
+            if updates::has_updater_config(app.handle()) {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
             let open = MenuItem::with_id(app, "open", "Mở", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit])?;

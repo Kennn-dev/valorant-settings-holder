@@ -12,6 +12,8 @@ const api = vi.hoisted(() => ({
   saveMine: vi.fn(),
   applySettings: vi.fn(),
   restoreSettings: vi.fn(),
+  checkUpdate: vi.fn(),
+  installUpdate: vi.fn(),
 }));
 vi.mock("./api", async (orig) => ({ ...(await orig<object>()), ...api }));
 vi.mock("./tabs/AccountsTab", () => ({ default: () => <div>accounts-tab-body</div> }));
@@ -26,6 +28,7 @@ beforeEach(() => {
   api.setConfig.mockResolvedValue(undefined);
   api.getStatus.mockResolvedValue(null);
   api.onStatus.mockResolvedValue(() => {});
+  api.checkUpdate.mockResolvedValue(null);
   document.documentElement.removeAttribute("data-theme");
 });
 
@@ -55,6 +58,22 @@ describe("Shell", () => {
     render(<Shell />);
     await userEvent.click(await screen.findByRole("tab", { name: "Settings Valorant" }));
     expect(await screen.findByText("Settings của tôi")).toBeInTheDocument();
+  });
+
+  it("update_banner_only_when_available", async () => {
+    render(<Shell />);
+    await screen.findByText("accounts-tab-body");
+    expect(screen.queryByText(/Có bản mới/)).toBeNull();
+  });
+
+  it("update_banner_installs_on_click", async () => {
+    api.checkUpdate.mockResolvedValue({ version: "0.2.1" });
+    api.installUpdate.mockResolvedValue(undefined);
+    render(<Shell />);
+    expect(await screen.findByText("Có bản mới 0.2.1")).toBeInTheDocument();
+    expect(api.installUpdate).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Cập nhật" }));
+    expect(api.installUpdate).toHaveBeenCalledOnce();
   });
 
   it("every_vi_key_exists_in_en", () => {
