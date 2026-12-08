@@ -8,7 +8,9 @@ pub mod notify;
 pub mod paths;
 pub mod probe;
 pub mod riot;
+pub mod riot_client;
 pub mod store;
+pub mod switcher;
 pub mod vault;
 #[cfg(test)]
 mod test_fakes;

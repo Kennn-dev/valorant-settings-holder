@@ -124,3 +124,48 @@ impl crate::vault::Vault for XorVault {
         Ok(body.iter().map(|b| b ^ 0x5a).collect())
     }
 }
+
+/// Fake Riot Client: records calls, holds the live session file and a running game.
+#[derive(Default)]
+pub struct ClientState {
+    pub live: Option<String>,
+    pub game: Option<crate::riot_client::Game>,
+    pub calls: Vec<String>,
+    pub no_install: bool,
+}
+#[derive(Clone, Default)]
+pub struct FakeClient(pub Rc<RefCell<ClientState>>);
+impl crate::riot_client::RiotClientControl for FakeClient {
+    fn running_game(&self) -> Option<crate::riot_client::Game> {
+        self.0.borrow().game
+    }
+    fn client_path(&self) -> anyhow::Result<std::path::PathBuf> {
+        if self.0.borrow().no_install {
+            anyhow::bail!("Không tìm thấy Riot Client");
+        }
+        Ok("C:/Riot/RiotClientServices.exe".into())
+    }
+    fn stop_client(&self) -> anyhow::Result<()> {
+        self.0.borrow_mut().calls.push("stop".into());
+        Ok(())
+    }
+    fn start_client(&self, launch: Option<crate::riot_client::Game>) -> anyhow::Result<()> {
+        self.0.borrow_mut().calls.push(format!("start:{launch:?}"));
+        Ok(())
+    }
+    fn read_session(&self) -> anyhow::Result<Option<String>> {
+        Ok(self.0.borrow().live.clone())
+    }
+    fn write_session(&self, yaml: &str) -> anyhow::Result<()> {
+        let mut s = self.0.borrow_mut();
+        s.calls.push("write".into());
+        s.live = Some(yaml.to_string());
+        Ok(())
+    }
+    fn remove_session(&self) -> anyhow::Result<()> {
+        let mut s = self.0.borrow_mut();
+        s.calls.push("remove".into());
+        s.live = None;
+        Ok(())
+    }
+}
