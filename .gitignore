@@ -26,3 +26,7 @@ dist-ssr
 .taste-skill/
 target/
 .superpowers/
+
+# Spike outputs: settings dumps and saved Riot sessions (sensitive, never commit)
+spike-out/
+spike-sessions/
