@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod applog;
 pub mod carrier;
 pub mod codec;
 pub mod config;
