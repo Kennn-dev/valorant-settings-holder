@@ -101,7 +101,7 @@ button { font: inherit; color: inherit; }
 .actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 
 .btn {
-  min-height: 44px; padding: 0 16px; cursor: pointer; border: 1px solid transparent;
+  min-height: 44px; padding: 0 16px; cursor: pointer; border: 1px solid transparent; white-space: nowrap;
   font: 600 15px/1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase;
   transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
 }
@@ -128,3 +128,56 @@ button { font: inherit; color: inherit; }
   .btn, .chip-live::before { transition: none; animation: none; }
   .btn:hover:not(:disabled), .btn:active:not(:disabled) { transform: none; }
 }
+
+/* ---- accounts tab ---- */
+.link-btn { background: none; border: 0; padding: 4px 0; cursor: pointer; color: var(--muted); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.link-btn:hover { color: var(--ink); }
+.link-btn.danger:hover { color: var(--error); }
+.notice-error { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+
+.acc-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.acc-row { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--surface); border: 1px solid var(--line); clip-path: var(--clip); }
+.acc-row.active { border-color: var(--accent); }
+.acc-main { display: flex; align-items: center; gap: 10px; }
+.acc-text { flex: 1; min-width: 0; }
+.acc-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font: 600 18px/1.2 var(--font-display); }
+.tag-live { color: var(--ink); background: var(--accent); border-color: var(--accent); }
+[data-theme="light"] .tag-live { color: #fff; }
+.acc-state { font: 400 11px/1.4 var(--font-mono); color: var(--muted); }
+.state-ready { color: var(--ok); }
+.state-needsRelogin { color: var(--warn); }
+.star { width: 28px; height: 28px; padding: 0; cursor: pointer; background: none; border: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+.star.on { color: var(--accent); border-color: var(--accent); }
+.acc-creds { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font: 400 12px/1 var(--font-mono); color: var(--muted); }
+.cred { display: inline-flex; align-items: center; gap: 6px; }
+.cred .icon-btn { min-width: 26px; height: 26px; padding: 0 6px; font-size: 13px; }
+.reveal { display: inline-flex; align-items: center; gap: 6px; }
+.secret { min-width: 64px; color: var(--ink); user-select: text; }
+.row-tools { margin-left: auto; display: inline-flex; gap: 12px; }
+
+.form { gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.field input { height: 36px; padding: 0 10px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); font: 400 14px/1 var(--font-text); }
+.field input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.field input[aria-invalid="true"] { border-color: var(--error); }
+.field-error { color: var(--error); font-size: 12px; }
+
+.first-login { border-color: var(--warn); }
+.warn-line { color: var(--warn); font-size: 13px; }
+
+.after { margin: 0; gap: 6px; }
+.after legend { padding: 0 4px; }
+.radio { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.radio input { accent-color: var(--accent); }
+.check { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+
+.foot { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); margin-top: auto; }
+.foot .muted { font-size: 12px; }
+
+.overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--edge); background: color-mix(in srgb, var(--bg) 70%, transparent); z-index: 10; }
+.dialog { width: 100%; max-width: 380px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog-actions.start { justify-content: flex-start; }
+.btn-danger { background: var(--error); color: #fff; clip-path: var(--clip-sm); }

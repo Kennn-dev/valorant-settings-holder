@@ -89,12 +89,16 @@ impl AccountsFile {
         Ok(id)
     }
 
+    /// `password: None` (or empty) keeps the saved password.
     pub fn update(&mut self, id: &str, label: &str, username: Option<String>, password: Option<String>) -> anyhow::Result<()> {
         let label = label_of(label)?;
         let a = self.get_mut(id).ok_or_else(|| anyhow!("Không tìm thấy acc"))?;
         a.label = label;
         a.username = clean(username);
-        a.password = clean(password);
+        // Edit form leaves the password box empty to keep the saved one.
+        if let Some(p) = clean(password) {
+            a.password = Some(p);
+        }
         Ok(())
     }
 
@@ -294,6 +298,14 @@ mod tests {
         assert!(views[0].has_password && views[0].is_active);
         assert_eq!(views[0].username.as_deref(), Some("user_a"));
         assert!(json.contains("\"session\":\"ready\""), "{json}");
+    }
+
+    #[test]
+    fn update_without_password_keeps_existing() {
+        let mut f = AccountsFile::default();
+        let a = f.add("A", None, Some("keep-me".into())).unwrap();
+        f.update(&a, "A", None, None).unwrap();
+        assert_eq!(f.get(&a).unwrap().password.as_deref(), Some("keep-me"));
     }
 
     #[test]
