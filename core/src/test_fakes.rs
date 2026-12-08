@@ -109,3 +109,18 @@ impl Rig {
     pub fn store(&self) -> Store { Store::new(self.paths.clone()) }
     pub fn login(&self, puuid: &str) { self.riot.0.borrow_mut().logged_in = Some(puuid.into()); }
 }
+
+/// Test-only vault: XOR with a fixed key (not secure, just not plain text).
+#[derive(Clone, Default)]
+pub struct XorVault;
+impl crate::vault::Vault for XorVault {
+    fn seal(&self, plain: &[u8]) -> anyhow::Result<Vec<u8>> {
+        let mut out = b"XV1".to_vec();
+        out.extend(plain.iter().map(|b| b ^ 0x5a));
+        Ok(out)
+    }
+    fn open(&self, sealed: &[u8]) -> anyhow::Result<Vec<u8>> {
+        let body = sealed.strip_prefix(b"XV1").ok_or_else(|| anyhow::anyhow!("bad seal"))?;
+        Ok(body.iter().map(|b| b ^ 0x5a).collect())
+    }
+}

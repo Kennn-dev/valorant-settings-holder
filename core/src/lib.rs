@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod carrier;
 pub mod codec;
 pub mod config;
@@ -8,5 +9,6 @@ pub mod paths;
 pub mod probe;
 pub mod riot;
 pub mod store;
+pub mod vault;
 #[cfg(test)]
 mod test_fakes;
