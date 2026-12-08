@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    valorant_settings_carrier_lib::run()
+    binh_dan_manager_lib::run()
 }

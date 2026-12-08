@@ -1,12 +1,19 @@
 use std::path::{Path, PathBuf};
 
-/// Layout of the app's data directory (`%AppData%\valorant-settings-carrier\`).
+/// Folder name under `%AppData%` (v2).
+pub const DATA_DIR_NAME: &str = "binh-dan-manager";
+/// v1 folder name, migrated from on first run.
+pub const V1_DATA_DIR_NAME: &str = "valorant-settings-carrier";
+
+/// Layout of the app's data directory (`%AppData%\binh-dan-manager\`).
 #[derive(Debug, Clone)]
 pub struct AppPaths {
     pub root: PathBuf,
     pub my_settings: PathBuf,
     pub backups_dir: PathBuf,
     pub config: PathBuf,
+    pub accounts: PathBuf,
+    pub logs_dir: PathBuf,
 }
 
 impl AppPaths {
@@ -16,6 +23,8 @@ impl AppPaths {
             my_settings: root.join("my-settings.json"),
             backups_dir: root.join("backups"),
             config: root.join("config.json"),
+            accounts: root.join("accounts.dat"),
+            logs_dir: root.join("logs"),
         }
     }
 
@@ -42,5 +51,9 @@ mod tests {
         assert_eq!(p.backup("abc"), PathBuf::from("/x/backups/abc.json"));
         assert_eq!(p.backup_prev("abc"), PathBuf::from("/x/backups/abc.json.prev"));
         assert_eq!(p.config, PathBuf::from("/x/config.json"));
+        assert_eq!(p.accounts, PathBuf::from("/x/accounts.dat"));
+        assert_eq!(p.logs_dir, PathBuf::from("/x/logs"));
+        assert_eq!(DATA_DIR_NAME, "binh-dan-manager");
+        assert_eq!(V1_DATA_DIR_NAME, "valorant-settings-carrier");
     }
 }
