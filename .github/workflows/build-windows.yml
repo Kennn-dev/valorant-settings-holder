@@ -61,7 +61,7 @@ jobs:
           releaseDraft: false
           args: ${{ steps.opts.outputs.args }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: binh-dan-manager-setup
           path: src-tauri/target/release/bundle/nsis/*.exe
