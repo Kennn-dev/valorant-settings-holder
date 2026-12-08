@@ -133,8 +133,11 @@ export default function AccountsTab({ config, onConfig }: { config: AppConfig; o
           className="panel"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!importLabel.trim()) return;
-            void simple(() => importCurrent(importLabel.trim()).then(() => setStartup({ ...startup!, accountsEmpty: false })));
+            if (!importLabel.trim() || busy) return;
+            setBusy(true);
+            void simple(() => importCurrent(importLabel.trim()).then(() => setStartup({ ...startup!, accountsEmpty: false }))).finally(() =>
+              setBusy(false),
+            );
           }}
         >
           <p>{t("import.ask")}</p>
@@ -143,7 +146,7 @@ export default function AccountsTab({ config, onConfig }: { config: AppConfig; o
             <input value={importLabel} onChange={(e) => setImportLabel(e.target.value)} />
           </label>
           <div className="dialog-actions">
-            <button type="submit" className="btn btn-primary btn-sm">
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
               {t("form.save")}
             </button>
           </div>

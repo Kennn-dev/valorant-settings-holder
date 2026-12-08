@@ -133,7 +133,10 @@ impl RiotClientControl for WindowsRiotClient {
 
     fn write_session(&self, yaml: &str) -> anyhow::Result<()> {
         std::fs::create_dir_all(&self.data_dir)?;
-        std::fs::write(self.session_path(), yaml)?;
+        // Write then rename, so a failure never leaves a half-written session file.
+        let tmp = self.data_dir.join(format!("{SESSION_FILE}.tmp"));
+        std::fs::write(&tmp, yaml)?;
+        std::fs::rename(&tmp, self.session_path())?;
         Ok(())
     }
 

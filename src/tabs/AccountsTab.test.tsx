@@ -152,6 +152,21 @@ describe("AccountsTab", () => {
     await waitFor(() => expect(api.importCurrent).toHaveBeenCalledWith("Nhat"));
   });
 
+  it("import_save_disabled_while_running", async () => {
+    api.listAccounts.mockResolvedValue([]);
+    api.startupInfo.mockResolvedValue({ hasLiveSession: true, accountsEmpty: true, unreadable: false });
+    let finish: (v: string) => void = () => {};
+    api.importCurrent.mockReturnValue(new Promise<string>((r) => (finish = r)));
+    renderTab();
+    await userEvent.type(await screen.findByLabelText("Tên gợi nhớ"), "Nhat");
+    const save = screen.getByRole("button", { name: "Lưu" });
+    await userEvent.click(save);
+    expect(save).toBeDisabled();
+    await userEvent.click(save);
+    expect(api.importCurrent).toHaveBeenCalledTimes(1);
+    await act(async () => finish("x"));
+  });
+
   it("apply_checkbox_only_for_valorant_with_saved_settings", async () => {
     api.getStatus.mockResolvedValue({ mySavedAt: "2026-11-25T21:40:00+07:00" });
     const onConfig = renderTab();

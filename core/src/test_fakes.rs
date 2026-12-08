@@ -132,6 +132,8 @@ pub struct ClientState {
     pub game: Option<crate::riot_client::Game>,
     pub calls: Vec<String>,
     pub no_install: bool,
+    pub fail_write: bool,
+    pub fail_stop: bool,
 }
 #[derive(Clone, Default)]
 pub struct FakeClient(pub Rc<RefCell<ClientState>>);
@@ -146,6 +148,9 @@ impl crate::riot_client::RiotClientControl for FakeClient {
         Ok("C:/Riot/RiotClientServices.exe".into())
     }
     fn stop_client(&self) -> anyhow::Result<()> {
+        if self.0.borrow().fail_stop {
+            anyhow::bail!("Không tắt được Riot Client");
+        }
         self.0.borrow_mut().calls.push("stop".into());
         Ok(())
     }
@@ -157,6 +162,9 @@ impl crate::riot_client::RiotClientControl for FakeClient {
         Ok(self.0.borrow().live.clone())
     }
     fn write_session(&self, yaml: &str) -> anyhow::Result<()> {
+        if self.0.borrow().fail_write {
+            anyhow::bail!("disk full");
+        }
         let mut s = self.0.borrow_mut();
         s.calls.push("write".into());
         s.live = Some(yaml.to_string());

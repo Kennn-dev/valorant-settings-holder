@@ -71,6 +71,11 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
         self.check_ready()?;
         self.client.stop_client()?;
         self.save_back(&mut f)?;
+        // Persist the saved-back session with no active account *before* touching
+        // Riot's file: if anything below fails, no later save-back can file
+        // another account's session under the one we just left.
+        f.active_id = None;
+        self.store.save(&f)?;
         match target.session.as_deref().filter(|_| !target.needs_relogin) {
             Some(s) => self.client.write_session(s)?,
             None => self.client.remove_session()?,
@@ -87,28 +92,37 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
         self.check_ready()?;
         self.client.stop_client()?;
         self.save_back(&mut f)?;
-        self.client.remove_session()?;
         f.active_id = None;
         self.store.save(&f)?;
+        self.client.remove_session()?;
         self.client.start_client(None)?;
         Ok(())
     }
 
     pub fn begin_add(&self, label: &str, username: Option<String>, password: Option<String>) -> Result<String, SwitchError> {
         let mut f = self.load()?;
-        if let Some(g) = self.client.running_game() {
-            return Err(SwitchError::GameRunning(g));
-        }
+        self.check_ready()?;
         let id = f.add(label, username, password)?;
         self.store.save(&f)?;
-        self.switch_to(&id, None)?;
+        if let Err(e) = self.switch_to(&id, None) {
+            // Don't leave a half-added account behind (a retry would duplicate it).
+            if let Ok(mut f) = self.load() {
+                if f.remove(&id).is_ok() {
+                    let _ = self.store.save(&f);
+                }
+            }
+            return Err(e);
+        }
         Ok(id)
     }
 
     /// First run: keep the account Riot Client is already signed in to.
     pub fn import_current(&self, label: &str) -> anyhow::Result<Option<String>> {
-        let Some(live) = self.client.read_session()? else { return Ok(None) };
         let mut f = self.load()?;
+        if !f.accounts.is_empty() {
+            return Err(anyhow!("Đã có acc trong danh sách — dùng + Thêm acc"));
+        }
+        let Some(live) = self.client.read_session()? else { return Ok(None) };
         let id = f.add(label, None, None)?;
         if let Some(a) = f.get_mut(&id) {
             a.session = Some(live);
@@ -128,6 +142,11 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
             return Ok(false);
         }
         let Some(live) = self.client.read_session()? else { return Ok(false) };
+        // Same file as the one we saved: Riot hasn't written a new session yet
+        // (e.g. the user just reported the saved one as expired).
+        if a.session.as_deref() == Some(live.as_str()) {
+            return Ok(false);
+        }
         if let Some(a) = f.get_mut(&active) {
             a.session = Some(live);
             a.session_saved_at = Some(now());
@@ -259,6 +278,7 @@ mod tests {
     #[test]
     fn import_current_none_without_session() {
         let r = rig();
+        r.sw.store().save(&AccountsFile::default()).unwrap();
         r.client.0.borrow_mut().live = None;
         assert_eq!(r.sw.import_current("X").unwrap(), None);
     }
@@ -285,6 +305,54 @@ mod tests {
         assert_eq!(f.active_id.as_deref(), Some(id.as_str()));
         assert_eq!(r.client.0.borrow().live, None);
         assert_eq!(f.get(&r.a).unwrap().session.as_deref(), Some("A2"));
+    }
+
+    #[test]
+    fn relogin_flag_survives_capture_of_same_stale_session() {
+        let r = rig();
+        r.sw.switch_to(&r.b, None).unwrap(); // live = "B1", active = B
+        r.sw.mark_needs_relogin(&r.b).unwrap();
+        assert!(!r.sw.capture_if_new().unwrap());
+        assert!(file(&r).get(&r.b).unwrap().needs_relogin);
+        r.client.0.borrow_mut().live = Some("B-fresh".into());
+        assert!(r.sw.capture_if_new().unwrap());
+        let f = file(&r);
+        assert!(!f.get(&r.b).unwrap().needs_relogin);
+        assert_eq!(f.get(&r.b).unwrap().session.as_deref(), Some("B-fresh"));
+    }
+
+    #[test]
+    fn write_failure_keeps_saved_back_session_and_clears_active() {
+        let r = rig();
+        r.client.0.borrow_mut().fail_write = true;
+        assert!(r.sw.switch_to(&r.b, None).is_err());
+        let f = file(&r);
+        assert_eq!(f.get(&r.a).unwrap().session.as_deref(), Some("A2"));
+        assert_eq!(f.active_id, None);
+        // A later switch must not file whatever is live under A.
+        r.client.0.borrow_mut().fail_write = false;
+        r.client.0.borrow_mut().live = Some("junk".into());
+        r.sw.switch_to(&r.a, None).unwrap();
+        assert_eq!(file(&r).get(&r.a).unwrap().session.as_deref(), Some("A2"));
+    }
+
+    #[test]
+    fn begin_add_failure_leaves_no_account() {
+        let r = rig();
+        r.client.0.borrow_mut().no_install = true;
+        assert!(r.sw.begin_add("New", None, None).is_err());
+        assert_eq!(file(&r).accounts.len(), 2);
+        r.client.0.borrow_mut().no_install = false;
+        r.client.0.borrow_mut().fail_stop = true;
+        assert!(r.sw.begin_add("New", None, None).is_err());
+        assert_eq!(file(&r).accounts.len(), 2);
+    }
+
+    #[test]
+    fn import_current_refuses_when_accounts_exist() {
+        let r = rig();
+        assert!(r.sw.import_current("Again").is_err());
+        assert_eq!(file(&r).accounts.len(), 2);
     }
 
     #[test]
