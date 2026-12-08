@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Status } from "./api";
+import type { Status } from "../api";
+import { I18nProvider } from "../i18n";
 
 const api = vi.hoisted(() => ({
   getStatus: vi.fn(),
@@ -10,9 +11,15 @@ const api = vi.hoisted(() => ({
   restoreSettings: vi.fn(),
   onStatus: vi.fn(),
 }));
-vi.mock("./api", () => api);
+vi.mock("../api", async (orig) => ({ ...(await orig<object>()), ...api }));
 
-import App from "./App";
+import SettingsTab from "./SettingsTab";
+
+const App = () => (
+  <I18nProvider lang="vi">
+    <SettingsTab />
+  </I18nProvider>
+);
 
 function status(over: Partial<Status> = {}): Status {
   return {
