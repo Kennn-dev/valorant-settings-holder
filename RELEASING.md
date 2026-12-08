@@ -30,6 +30,8 @@ App tự cập nhật bằng cách tải `latest.json` từ GitHub Releases. M�
 5. Người đã cài bản cũ sẽ thấy dòng **"Có bản mới 0.2.1 — Cập nhật"** khi mở app.
 
 ## Lưu ý
+- Chưa làm phần "tạo khóa" ở trên thì workflow vẫn build được file cài, chỉ là bản đó **không có tự cập nhật** (Actions sẽ hiện cảnh báo vàng).
+- Chạy tay (Actions → Release (Windows) → Run workflow) chỉ build, không tạo Release; file cài nằm ở mục **Artifacts** của lần chạy.
 - Repo phải **public** thì người khác mới tải được file cài và app mới đọc được `latest.json`.
 - Windows báo *"Windows protected your PC"* vì app không có chữ ký số: bấm **More info → Run anyway**.
 - Build trên máy (`npm run tauri build`) không cần khóa: bản build tại máy không kèm tính năng tự cập nhật.

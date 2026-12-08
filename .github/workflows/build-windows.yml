@@ -1,5 +1,11 @@
 name: Release (Windows)
 
+# - Tag push (vX.Y.Z): build + publish a GitHub Release (installer + latest.json).
+# - Manual run (Actions → Run workflow): build only; installer is under "Artifacts".
+# Auto-update signing is used only when the TAURI_SIGNING_PRIVATE_KEY secret exists
+# and the public key is filled in (see RELEASING.md); otherwise the build still works,
+# just without auto-update.
+
 on:
   push:
     tags: ["v*"]
@@ -12,8 +18,8 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -27,18 +33,35 @@ jobs:
       - run: cargo test --manifest-path core/Cargo.toml --lib
       - run: npm test
 
-      # Builds the NSIS installer, signs the update with the key from Secrets,
-      # and uploads installer + latest.json to the Release (see RELEASING.md).
+      - name: Decide build options
+        id: opts
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$KEY" ] && ! grep -q REPLACE_WITH_PUBLIC_KEY src-tauri/tauri.updater.conf.json; then
+            echo "args=--bundles nsis --config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Auto-update is off for this build: add the signing key secret and public key (RELEASING.md)."
+            echo "args=--bundles nsis" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: v__VERSION__
+          # Only a tag push publishes a Release; a manual run just builds.
+          tagName: ${{ startsWith(github.ref, 'refs/tags/v') && 'v__VERSION__' || '' }}
           releaseName: Bình Dân Manager v__VERSION__
           releaseBody: |
             Tải file `*-setup.exe` bên dưới để cài.
             Windows có thể báo "Windows protected your PC" vì app chưa có chữ ký số: bấm **More info → Run anyway**.
           releaseDraft: false
-          args: --bundles nsis --config src-tauri/tauri.updater.conf.json
+          args: ${{ steps.opts.outputs.args }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binh-dan-manager-setup
+          path: src-tauri/target/release/bundle/nsis/*.exe
