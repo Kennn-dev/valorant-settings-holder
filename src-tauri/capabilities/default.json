@@ -6,8 +6,6 @@
     "main"
   ],
   "permissions": [
-    "core:default",
-    "notification:default",
-    "dialog:default"
+    "core:default"
   ]
 }

@@ -1,5 +1,6 @@
 mod app_state;
 mod commands;
+mod errors;
 
 use app_state::Shared;
 use carrier_core::notify::exit_reminder;
@@ -36,16 +37,21 @@ fn start_polling(app: AppHandle, shared: Shared) {
     std::thread::spawn(move || {
         let mut prev_game = false;
         loop {
-            let status = match shared.lock() {
+            let status = match shared.carrier.lock() {
                 Ok(c) => c.status(),
                 Err(_) => return,
             };
             let _ = app.emit("status", &status);
+            // First login of an account: keep its new session as soon as Riot writes it.
+            let captured = shared.switcher.lock().map(|sw| sw.capture_if_new().unwrap_or(false)).unwrap_or(false);
+            if captured {
+                let _ = app.emit("accounts-changed", ());
+            }
             if let Some(body) = exit_reminder(prev_game, &status, window_visible(&app)) {
                 let _ = app
                     .notification()
                     .builder()
-                    .title("Valorant Settings Carrier")
+                    .title("Bình Dân Manager")
                     .body(body)
                     .show();
             }
@@ -58,7 +64,7 @@ fn start_polling(app: AppHandle, shared: Shared) {
 /// Tray "Thoát": confirm when some account still has the owner's settings pending.
 fn quit_flow(app: AppHandle, shared: Shared) {
     std::thread::spawn(move || {
-        let status = match shared.lock() {
+        let status = match shared.carrier.lock() {
             Ok(c) => c.status(),
             Err(_) => return app.exit(0),
         };
@@ -79,7 +85,7 @@ fn quit_flow(app: AppHandle, shared: Shared) {
         let choice = app
             .dialog()
             .message(message)
-            .title("Valorant Settings Carrier")
+            .title("Bình Dân Manager")
             .buttons(buttons)
             .blocking_show_with_result();
         let label = match &choice {
@@ -90,14 +96,18 @@ fn quit_flow(app: AppHandle, shared: Shared) {
         };
         match label {
             RESTORE_AND_QUIT => {
-                let result = shared.lock().map_err(|_| anyhow::anyhow!("app state poisoned")).and_then(|c| c.restore());
+                let result = shared
+                    .carrier
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("app state poisoned"))
+                    .and_then(|c| c.restore());
                 match result {
                     Ok(_) => app.exit(0),
                     Err(e) => {
                         show_main(&app);
                         app.dialog()
                             .message(format!("Chưa trả được settings: {e:#}"))
-                            .title("Valorant Settings Carrier")
+                            .title("Bình Dân Manager")
                             .blocking_show();
                     }
                 }
@@ -114,12 +124,27 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(shared.clone())
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
             commands::save_mine,
             commands::apply,
-            commands::restore
+            commands::restore,
+            commands::list_accounts,
+            commands::add_account,
+            commands::update_account,
+            commands::remove_account,
+            commands::set_main,
+            commands::reveal_password,
+            commands::copy_secret,
+            commands::startup_info,
+            commands::import_current,
+            commands::mark_needs_relogin,
+            commands::switch_account,
+            commands::logout_riot,
+            commands::get_config,
+            commands::set_config
         ])
         .setup(move |app| {
             let open = MenuItem::with_id(app, "open", "Mở", true, None::<&str>)?;
@@ -128,7 +153,7 @@ pub fn run() {
             let quit_shared = shared.clone();
             TrayIconBuilder::with_id("main-tray")
                 .icon(app.default_window_icon().expect("bundle icon").clone())
-                .tooltip("Valorant Settings Carrier")
+                .tooltip("Bình Dân Manager")
                 .menu(&menu)
                 .on_menu_event(move |app, event| match event.id.as_ref() {
                     "open" => show_main(app),
