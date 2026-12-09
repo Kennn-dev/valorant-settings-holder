@@ -47,16 +47,32 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
 h1, h2, h3, p, ul { margin: 0; }
 button { font: inherit; color: inherit; }
 
-.app { display: flex; flex-direction: column; gap: var(--gap); padding: var(--edge); min-height: 100vh; }
+.app { display: flex; flex-direction: column; height: 100vh; border: 1px solid var(--line); }
 
-.app-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--gap); }
-.eyebrow { font: 600 12px/1 var(--font-display); letter-spacing: 0.22em; text-transform: uppercase; color: var(--accent); }
-.wordmark { margin-top: 4px; font: 600 32px/0.95 var(--font-display); text-transform: uppercase; letter-spacing: 0.01em; }
-.head-tools { display: flex; align-items: center; gap: 8px; }
+/* Custom title bar: the whole strip drags the window; buttons opt out. */
+.titlebar {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--gap);
+  height: 44px; padding: 0 0 0 var(--edge); flex: none; user-select: none; -webkit-user-select: none;
+}
+.tb-brand { font: 600 18px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; }
+.tb-accent { color: var(--accent); }
+.tb-tools { display: flex; align-items: center; gap: 6px; height: 100%; }
+.tb-tools .icon-btn, .tb-tools .seg button { height: 26px; min-width: 28px; }
+.tb-btn {
+  width: 40px; height: 100%; display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: 0; color: var(--muted); cursor: pointer; transition: background-color 120ms ease, color 120ms ease;
+}
+.tb-btn:hover { background: var(--surface-2); color: var(--ink); }
+.tb-close:hover { background: var(--accent); color: #fff; }
+.tb-tools > :nth-last-child(2) { margin-left: 4px; }
+
+.tabs { margin: 0 var(--edge); }
+.tab-area { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--gap) var(--edge) 0; }
+
 
 .icon-btn, .seg button {
   min-width: 32px; height: 32px; padding: 0 8px; cursor: pointer;
@@ -78,7 +94,9 @@ button { font: inherit; color: inherit; }
 .tab.on { color: var(--ink); border-bottom-color: var(--accent); }
 .tab:hover { color: var(--ink); }
 
-.tab-body { display: flex; flex-direction: column; gap: var(--gap); }
+.tab-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap); padding-bottom: var(--gap); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.tab-layout { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tab-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 var(--edge); border-top: 1px solid var(--line); }
 
 .panel {
   display: flex; flex-direction: column; gap: var(--gap); padding: 16px;
@@ -167,14 +185,20 @@ button { font: inherit; color: inherit; }
 .first-login { border-color: var(--warn); }
 .warn-line { color: var(--warn); font-size: 13px; }
 
-.after { margin: 0; gap: 6px; }
-.after legend { padding: 0 4px; }
+.after { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+.after legend { padding: 0; margin-bottom: 6px; font: 600 12px/1 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.after-opts { display: flex; gap: 6px; }
+.opt { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 8px; border: 1px solid var(--line); font-size: 12px; cursor: pointer; text-align: center; }
+.opt input { position: absolute; opacity: 0; pointer-events: none; }
+.opt:hover { border-color: var(--muted); }
+.opt.on { border-color: var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .radio { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
 .radio input { accent-color: var(--accent); }
-.check { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.check { margin-top: 2px; }
 
-.foot { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); margin-top: auto; }
-.foot .muted { font-size: 12px; }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+.foot .muted { font-size: 11px; line-height: 1.35; }
 
 .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--edge); background: color-mix(in srgb, var(--bg) 70%, transparent); z-index: 10; }
 .dialog { width: 100%; max-width: 380px; }

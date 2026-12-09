@@ -70,5 +70,7 @@
   "after.apply": "Apply my Valorant settings",
   "update.available": "New version {version}",
   "update.install": "Update",
-  "update.installing": "Updating…"
+  "update.installing": "Updating…",
+  "window.minimize": "Minimize",
+  "window.hide": "Hide to tray"
 }

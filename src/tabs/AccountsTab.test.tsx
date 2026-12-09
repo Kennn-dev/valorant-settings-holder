@@ -206,6 +206,15 @@ describe("AccountsTab", () => {
     expect(await screen.findByText('Tích "Stay signed in"', { exact: false })).toBeInTheDocument();
   });
 
+  it("sign_out_and_after_login_live_in_pinned_footer", async () => {
+    renderTab();
+    await screen.findByText("Bạn A");
+    const foot = screen.getByRole("contentinfo");
+    expect(within(foot).getByRole("button", { name: "Đăng xuất" })).toBeInTheDocument();
+    expect(within(foot).getByLabelText("Mở Valorant")).toBeInTheDocument();
+    expect(within(foot).queryByText("Nhat")).toBeNull();
+  });
+
   it("relogin_button_marks_active_account", async () => {
     api.markNeedsRelogin.mockResolvedValue(undefined);
     renderTab();

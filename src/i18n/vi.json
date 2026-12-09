@@ -70,5 +70,7 @@
   "after.apply": "Áp settings Valorant của tôi",
   "update.available": "Có bản mới {version}",
   "update.install": "Cập nhật",
-  "update.installing": "Đang cập nhật…"
+  "update.installing": "Đang cập nhật…",
+  "window.minimize": "Thu nhỏ",
+  "window.hide": "Ẩn xuống khay"
 }

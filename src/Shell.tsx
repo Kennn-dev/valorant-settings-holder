@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { checkUpdate, getConfig, installUpdate, setConfig, type AppConfig } from "./api";
+import TitleBar from "./components/TitleBar";
 import { I18nProvider, useT } from "./i18n";
 import AccountsTab from "./tabs/AccountsTab";
 import SettingsTab from "./tabs/SettingsTab";
@@ -23,36 +24,30 @@ function Frame({ config, onChange }: { config: AppConfig; onChange: (c: AppConfi
   }, []);
   return (
     <main className="app">
-      <header className="app-head">
-        <div>
-          <p className="eyebrow">Bình Dân</p>
-          <h1 className="wordmark">Manager</h1>
+      <TitleBar>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={t("header.theme")}
+          title={t("header.theme")}
+          onClick={() => onChange({ ...config, theme: config.theme === "dark" ? "light" : "dark" })}
+        >
+          {config.theme === "dark" ? "☾" : "☀"}
+        </button>
+        <div className="seg" role="group" aria-label={t("header.lang")}>
+          {(["vi", "en"] as const).map((l) => (
+            <button
+              key={l}
+              type="button"
+              className={config.lang === l ? "on" : ""}
+              aria-pressed={config.lang === l}
+              onClick={() => config.lang !== l && onChange({ ...config, lang: l })}
+            >
+              {l.toUpperCase()}
+            </button>
+          ))}
         </div>
-        <div className="head-tools">
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={t("header.theme")}
-            title={t("header.theme")}
-            onClick={() => onChange({ ...config, theme: config.theme === "dark" ? "light" : "dark" })}
-          >
-            {config.theme === "dark" ? "☾" : "☀"}
-          </button>
-          <div className="seg" role="group" aria-label={t("header.lang")}>
-            {(["vi", "en"] as const).map((l) => (
-              <button
-                key={l}
-                type="button"
-                className={config.lang === l ? "on" : ""}
-                aria-pressed={config.lang === l}
-                onClick={() => config.lang !== l && onChange({ ...config, lang: l })}
-              >
-                {l.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </div>
-      </header>
+      </TitleBar>
 
       {update && (
         <div className="update-bar" role="status">
@@ -86,7 +81,9 @@ function Frame({ config, onChange }: { config: AppConfig; onChange: (c: AppConfi
         ))}
       </nav>
 
-      {tab === "accounts" ? <AccountsTab config={config} onConfig={onChange} /> : <SettingsTab />}
+      <section className="tab-area">
+        {tab === "accounts" ? <AccountsTab config={config} onConfig={onChange} /> : <SettingsTab />}
+      </section>
     </main>
   );
 }

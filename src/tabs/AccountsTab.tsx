@@ -125,7 +125,8 @@ export default function AccountsTab({ config, onConfig }: { config: AppConfig; o
   const setAfter = (afterLogin: AfterLogin) => onConfig({ ...config, afterLogin });
 
   return (
-    <div className="tab-body">
+    <div className="tab-layout">
+      <div className="tab-body">
       {startup?.unreadable && <p className="notice notice-error">{t("acc.unreadable")}</p>}
 
       {showImport && (
@@ -206,32 +207,37 @@ export default function AccountsTab({ config, onConfig }: { config: AppConfig; o
         </ul>
       )}
 
-      <fieldset className="panel after">
-        <legend className="panel-title">{t("after.title")}</legend>
-        {(["none", "valorant", "league"] as const).map((k) => (
-          <label key={k} className="radio">
-            <input type="radio" name="after-login" checked={config.afterLogin === k} onChange={() => setAfter(k)} />
-            <span>{t(`after.${k}`)}</span>
-          </label>
-        ))}
-        {config.afterLogin === "valorant" && mySavedAt && (
-          <label className="radio check">
-            <input
-              type="checkbox"
-              checked={config.applySettings}
-              onChange={(e) => onConfig({ ...config, applySettings: e.target.checked })}
-            />
-            <span>{t("after.apply")}</span>
-          </label>
-        )}
-      </fieldset>
-
-      <div className="foot">
-        <p className="muted">{t("acc.signOutNote")}</p>
-        <button type="button" className="btn btn-quiet btn-sm" disabled={busy} onClick={() => void guarded(logoutRiot, t("acc.loggedOut"))}>
-          {t("acc.logout")}
-        </button>
       </div>
+
+      <footer className="tab-foot">
+        <fieldset className="after">
+          <legend>{t("after.title")}</legend>
+          <div className="after-opts">
+            {(["none", "valorant", "league"] as const).map((k) => (
+              <label key={k} className={config.afterLogin === k ? "opt on" : "opt"}>
+                <input type="radio" name="after-login" checked={config.afterLogin === k} onChange={() => setAfter(k)} />
+                <span>{t(`after.${k}`)}</span>
+              </label>
+            ))}
+          </div>
+          {config.afterLogin === "valorant" && mySavedAt && (
+            <label className="radio check">
+              <input
+                type="checkbox"
+                checked={config.applySettings}
+                onChange={(e) => onConfig({ ...config, applySettings: e.target.checked })}
+              />
+              <span>{t("after.apply")}</span>
+            </label>
+          )}
+        </fieldset>
+        <div className="foot">
+          <p className="muted">{t("acc.signOutNote")}</p>
+          <button type="button" className="btn btn-quiet btn-sm" disabled={busy} onClick={() => void guarded(logoutRiot, t("acc.loggedOut"))}>
+            {t("acc.logout")}
+          </button>
+        </div>
+      </footer>
 
       {dialog?.type === "game" && (
         <ConfirmDialog
