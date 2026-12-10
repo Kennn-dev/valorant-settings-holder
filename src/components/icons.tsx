@@ -39,3 +39,18 @@ export const IconSun = ({ size = 15 }: P) =>
       <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
     </>
   ));
+
+export const IconEdit = ({ size = 15 }: P) =>
+  svg(size, (
+    <>
+      <path d="M4 20h4L18.5 9.5a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16v4Z" />
+      <path d="M13.5 6.5l3.5 3.5" />
+    </>
+  ));
+
+export const IconTrash = ({ size = 15 }: P) =>
+  svg(size, (
+    <>
+      <path d="M4 7h16M10 4h4M9 7v12M15 7v12M6 7l1 13h10l1-13" />
+    </>
+  ));

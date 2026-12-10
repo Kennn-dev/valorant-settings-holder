@@ -1,7 +1,7 @@
 import type { AccountView } from "../api";
 import { useT } from "../i18n";
 import HoldToReveal from "./HoldToReveal";
-import { IconCopy, IconStar } from "./icons";
+import { IconCopy, IconEdit, IconStar, IconTrash } from "./icons";
 
 type Props = {
   a: AccountView;
@@ -62,11 +62,11 @@ export default function AccountRow({ a, busy, onLogin, onEdit, onDelete, onToggl
           <span className="cred muted">{t("acc.noPassword")}</span>
         )}
         <span className="row-tools">
-          <button type="button" className="link-btn" onClick={onEdit}>
-            {t("acc.edit")}
+          <button type="button" className="icon-btn" aria-label={t("acc.edit")} title={t("acc.edit")} onClick={onEdit}>
+            <IconEdit />
           </button>
-          <button type="button" className="link-btn danger" onClick={onDelete}>
-            {t("acc.delete")}
+          <button type="button" className="icon-btn danger" aria-label={t("acc.delete")} title={t("acc.delete")} onClick={onDelete}>
+            <IconTrash />
           </button>
         </span>
       </div>
