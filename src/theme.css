@@ -202,7 +202,10 @@ button { font: inherit; color: inherit; }
   z-index: 5;
   pointer-events: none;
 }
-.row-tools { margin-left: auto; display: inline-flex; gap: 12px; }
+.row-tools { margin-left: auto; display: inline-flex; gap: 8px; opacity: 0.25; transition: opacity 140ms ease; }
+/* Edit/delete stay quiet until you hover the row (or tab into it). */
+.acc-row:hover .row-tools, .acc-row:focus-within .row-tools { opacity: 1; }
+@media (hover: none) { .row-tools { opacity: 1; } }
 
 .form { gap: 10px; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
