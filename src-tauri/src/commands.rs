@@ -22,15 +22,25 @@ fn game_name(g: Game) -> &'static str {
     }
 }
 
-/// Runs `f` on a blocking thread; errors become `UiError` of kind "other"
-/// (or "unreadableAccounts" when accounts.dat cannot be opened).
+/// Runs a blocking closure off the UI thread. A thread-join failure becomes a
+/// generic `UiError`; the closure owns its own error shape.
+async fn spawn<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, UiError> + Send + 'static,
+) -> Result<T, UiError> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| UiError { kind: "other".into(), message: e.to_string(), details: e.to_string() })?
+}
+
+/// Runs `f` against the app state; an `anyhow` error becomes `UiError` of kind
+/// "other" (or "unreadableAccounts" when accounts.dat cannot be opened).
 async fn run<T: Send + 'static>(
     state: &Shared,
     step: &'static str,
     f: impl FnOnce(&AppState) -> anyhow::Result<T> + Send + 'static,
 ) -> Result<T, UiError> {
     let state = state.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    spawn(move || {
         f(&state).map_err(|e| {
             let kind = if e.downcast_ref::<StoreError>().is_some_and(|s| matches!(s, StoreError::Unreadable(_))) {
                 "unreadableAccounts"
@@ -41,7 +51,6 @@ async fn run<T: Send + 'static>(
         })
     })
     .await
-    .map_err(|e| UiError { kind: "other".into(), message: e.to_string(), details: e.to_string() })?
 }
 
 fn switch_err(state: &AppState, step: &str, e: SwitchError) -> UiError {
@@ -197,25 +206,23 @@ pub async fn add_account(
     password: Option<String>,
 ) -> Result<String, UiError> {
     let st = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    spawn(move || {
         restore_first(&st, false)?;
         let res = st.switcher.lock().unwrap().begin_add(&label, username, password);
         res.map_err(|e| switch_err(&st, "add_account", e))
     })
     .await
-    .map_err(|e| UiError { kind: "other".into(), message: e.to_string(), details: e.to_string() })?
 }
 
 #[tauri::command]
 pub async fn logout_riot(state: State<'_, Shared>) -> Result<(), UiError> {
     let st = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    spawn(move || {
         restore_first(&st, false)?;
         let res = st.switcher.lock().unwrap().logout();
         res.map_err(|e| switch_err(&st, "logout", e))
     })
     .await
-    .map_err(|e| UiError { kind: "other".into(), message: e.to_string(), details: e.to_string() })?
 }
 
 /// Spec §5.2 step 1–2: block while a game runs, then give settings back to
@@ -258,7 +265,7 @@ pub async fn switch_account(
     force_without_restore: bool,
 ) -> Result<(), UiError> {
     let st = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    spawn(move || {
         restore_first(&st, force_without_restore)?;
         let cfg = st.config.lock().unwrap().clone();
         let launch = match cfg.after_login {
@@ -279,7 +286,6 @@ pub async fn switch_account(
         Ok(())
     })
     .await
-    .map_err(|e| UiError { kind: "other".into(), message: e.to_string(), details: e.to_string() })?
 }
 
 /// After-login option: wait for Valorant's API (≤ 2 min) then apply my settings.
