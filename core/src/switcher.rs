@@ -156,6 +156,53 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
         Ok(true)
     }
 
+    /// Run one session rotation for `id` (v3 shop). The active account's live
+    /// session is saved back first; a new session from `f` is stored in the
+    /// vault and, for the active account, written to Riot's file. Nothing is
+    /// saved when the vault can't be opened.
+    pub fn rotate_session<T>(
+        &self,
+        id: &str,
+        f: impl FnOnce(&str) -> crate::shop::reader::Rotated<T>,
+    ) -> Result<T, crate::shop::reader::ShopError> {
+        use crate::shop::reader::ShopError;
+        let mut file = self.load()?;
+        let is_active = file.active_id.as_deref() == Some(id);
+        if is_active {
+            self.save_back(&mut file)?;
+        }
+        let acc = file.get(id).ok_or_else(|| anyhow!("Không tìm thấy acc"))?;
+        let Some(session) = acc.session.clone().filter(|_| !acc.needs_relogin) else {
+            if is_active {
+                self.store.save(&file)?;
+            }
+            return Err(ShopError::NoSession);
+        };
+        let rotated = f(&session);
+        let mut changed = is_active;
+        if let Some(a) = file.get_mut(id) {
+            if let Some(new) = &rotated.new_session {
+                a.session = Some(new.clone());
+                a.session_saved_at = Some(now());
+                a.needs_relogin = false;
+                changed = true;
+            }
+            if matches!(rotated.result, Err(ShopError::SessionRejected)) {
+                a.needs_relogin = true;
+                changed = true;
+            }
+        }
+        if changed {
+            self.store.save(&file)?;
+        }
+        if is_active {
+            if let Some(new) = &rotated.new_session {
+                self.client.write_session(new)?;
+            }
+        }
+        rotated.result
+    }
+
     pub fn mark_needs_relogin(&self, id: &str) -> anyhow::Result<()> {
         let mut f = self.load()?;
         f.get_mut(id).ok_or_else(|| anyhow!("Không tìm thấy acc"))?.needs_relogin = true;
