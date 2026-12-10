@@ -18,9 +18,12 @@
         "height": 660,
         "resizable": true,
         "minWidth": 820,
-        "minHeight": 560,
+        "minHeight": 660,
         "decorations": false,
-        "shadow": true
+        "shadow": true,
+        "maxWidth": 1400,
+        "maxHeight": 660,
+        "maximizable": false
       }
     ],
     "security": {
