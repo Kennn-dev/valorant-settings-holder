@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bình Dân Manager — Luồng hoạt động (v0.3.0)</title>
+<style>
+  :root { --bg:#0f1923; --surface:#1b2733; --ink:#ece8e1; --muted:#8b97a5; --line:#2b3946; --accent:#ff4655; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui, "Segoe UI", sans-serif; }
+  header { padding:40px 24px 24px; max-width:1100px; margin:0 auto; border-bottom:1px solid var(--line); }
+  h1 { margin:0; font-size:30px; letter-spacing:.01em; }
+  h1 b { color:var(--accent); }
+  header p { margin:8px 0 0; color:var(--muted); }
+  nav { max-width:1100px; margin:0 auto; padding:16px 24px; display:flex; flex-wrap:wrap; gap:8px 16px; }
+  nav a { color:var(--ink); text-decoration:none; border-bottom:1px solid var(--line); font-size:14px; }
+  nav a:hover { border-color:var(--accent); }
+  main { max-width:1100px; margin:0 auto; padding:0 24px 64px; }
+  section { margin-top:40px; }
+  h2 { font-size:21px; margin:0 0 6px; }
+  h2 span { color:var(--accent); font-variant-numeric:tabular-nums; margin-right:8px; }
+  .lead { color:var(--muted); margin:0 0 16px; max-width:72ch; }
+  .diagram { background:#f7f5f1; border-radius:6px; padding:20px; overflow-x:auto; }
+  .diagram .mermaid { display:flex; justify-content:center; }
+  ul.notes { margin:14px 0 0; padding-left:20px; max-width:80ch; }
+  ul.notes li { margin:4px 0; }
+  code { font-family:Consolas, ui-monospace, monospace; font-size:13px; background:var(--surface); padding:1px 5px; border-radius:3px; }
+  table { border-collapse:collapse; width:100%; margin-top:12px; font-size:14px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  footer { max-width:1100px; margin:0 auto; padding:24px; color:var(--muted); font-size:13px; border-top:1px solid var(--line); }
+</style>
+</head>
+<body>
+<header>
+  <h1><b>Bình Dân</b> Manager — luồng hoạt động</h1>
+  <p>Phiên bản 0.3.0 (nhánh <code>feat/v3-shop</code>). Tài liệu nội bộ cho người phát triển: app gồm những phần nào và mỗi tính năng chạy theo thứ tự nào.</p>
+</header>
+<nav>
+  <a href="#arch">1. Kiến trúc</a>
+  <a href="#startup">2. Khởi động</a>
+  <a href="#add">3. Thêm acc</a>
+  <a href="#switch">4. Đổi acc</a>
+  <a href="#carry">5. Mang settings Valorant</a>
+  <a href="#shop">6. Xem shop (v3)</a>
+  <a href="#states">7. Trạng thái acc</a>
+  <a href="#data">8. Dữ liệu lưu trên máy</a>
+</nav>
+<main>
+
+<section id="arch">
+  <h2><span>1</span>Kiến trúc tổng thể</h2>
+  <p class="lead">Giao diện React chỉ gọi lệnh Tauri. Mọi logic nằm trong crate <code>core/</code>, đứng sau các trait nên test được bằng bản giả. Phiên đăng nhập và mật khẩu không bao giờ đi lên giao diện.</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  subgraph UI["Giao diện React (src/)"]
+    Shell["Shell<br/>title bar · tab · theme · VI/EN"]
+    Shop["ShopTab"]
+    Acc["AccountsTab"]
+    Set["SettingsTab"]
+  end
+  subgraph Tauri["src-tauri"]
+    Cmd["commands.rs<br/>shop_commands.rs"]
+    Poll["Luồng nền<br/>(poll trạng thái)"]
+    Err["errors.rs<br/>redact bí mật"]
+  end
+  subgraph Core["core/ (Rust, có test)"]
+    Sw["Switcher<br/>đổi acc · rotate_session"]
+    Store["AccountStore + Vault<br/>accounts.dat (DPAPI)"]
+    RC["RiotClientControl<br/>tắt/mở Riot · file phiên"]
+    Car["Carrier<br/>settings Valorant"]
+    ShopM["shop::<br/>reader · api · cache · catalog · view"]
+    Log["RotatingLog"]
+  end
+  subgraph Ext["Bên ngoài"]
+    Riot["Riot Client<br/>RiotGamesPrivateSettings.yaml"]
+    LocalAPI["API nội bộ Riot<br/>(khi game chạy)"]
+    RiotNet["Máy chủ Riot<br/>auth · store (shard ap)"]
+    VAPI["valorant-api.com<br/>tên + ảnh skin"]
+  end
+  Shell --> Shop & Acc & Set
+  Shop & Acc & Set -- invoke --> Cmd
+  Cmd --> Sw & Car & ShopM
+  Cmd --> Err --> Log
+  Poll --> Car & Sw
+  Poll -- "event: status / accounts-changed" --> UI
+  Sw --> Store & RC
+  ShopM --> Sw
+  RC --> Riot
+  Car --> LocalAPI
+  ShopM --> RiotNet & VAPI
+  </pre></div>
+  <table>
+    <tr><th>Thành phần</th><th>File</th><th>Việc</th></tr>
+    <tr><td>Vault</td><td><code>core/src/vault.rs</code></td><td>Mã hóa cả file bằng Windows DPAPI (CurrentUser)</td></tr>
+    <tr><td>AccountStore</td><td><code>core/src/accounts.rs</code></td><td>Danh sách acc, mật khẩu (tùy chọn), phiên "Stay signed in" của từng acc</td></tr>
+    <tr><td>RiotClientControl</td><td><code>core/src/riot_client.rs</code></td><td>Tắt/mở Riot Client, đọc/ghi/xóa file phiên, kiểm tra game đang chạy</td></tr>
+    <tr><td>Switcher</td><td><code>core/src/switcher.rs</code></td><td>Đổi acc bằng tráo phiên; <code>rotate_session</code> cho shop</td></tr>
+    <tr><td>Carrier</td><td><code>core/src/carrier.rs</code></td><td>Lưu / áp / trả settings Valorant qua API nội bộ</td></tr>
+    <tr><td>shop</td><td><code>core/src/shop/</code></td><td>Đọc shop bằng phiên đã lưu, cache theo ngày, danh mục skin</td></tr>
+  </table>
+</section>
+
+<section id="startup">
+  <h2><span>2</span>Khởi động app</h2>
+  <p class="lead">Lần đầu chạy v2+ app sao chép (không di chuyển) dữ liệu v1. Sau đó mở tab dùng gần nhất (mặc định là Shop) và chạy luồng nền theo dõi game.</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart TD
+  A([Mở app]) --> B["Tạo thư mục %AppData%\binh-dan-manager"]
+  B --> C{"Có dữ liệu v1?"}
+  C -- có --> D["Sao chép settings + backup v1"]
+  C -- không --> E
+  D --> E["Đọc config.json<br/>theme · ngôn ngữ · tab gần nhất"]
+  E --> F["Dựng AppState<br/>Carrier · Switcher · Shop API · Log"]
+  F --> G["Bật cập nhật tự động<br/>(nếu có khóa ký)"]
+  F --> H["Luồng nền mỗi vài giây"]
+  H --> H1["Đẩy trạng thái game lên UI"]
+  H --> H2["capture_if_new: lưu phiên<br/>ngay khi acc mới đăng nhập xong"]
+  H --> H3["Nhắc trả settings khi thoát game"]
+  F --> I["Hiện cửa sổ, mở tab gần nhất"]
+  I --> J{"accounts.dat mở được?"}
+  J -- không --> K["Báo lỗi, KHÔNG ghi đè file"]
+  J -- trống + Riot đang đăng nhập --> L["Gợi ý nhập acc hiện tại"]
+  J -- ổn --> M([Sẵn sàng])
+  </pre></div>
+</section>
+
+<section id="add">
+  <h2><span>3</span>Thêm acc</h2>
+  <p class="lead">App không bao giờ gõ mật khẩu vào Riot. Nó dọn phiên để Riot Client hiện màn hình đăng nhập, bạn tự đăng nhập (tick "Stay signed in"), rồi luồng nền lưu phiên mới.</p>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor U as Người dùng
+  participant UI as AccountsTab
+  participant T as Tauri
+  participant S as Switcher
+  participant R as Riot Client
+  U->>UI: + Thêm acc (tên, user/pass tùy chọn)
+  UI->>T: add_account
+  T->>T: Trả settings cho chủ acc cũ (nếu đang mượn)
+  T->>S: begin_add
+  S->>S: Game đang chạy? → dừng, báo lỗi
+  S->>R: Tắt Riot Client
+  S->>S: Lưu phiên đang chạy về acc cũ (save-back)
+  S->>R: Xóa file phiên, mở lại Riot Client
+  U->>R: Tự đăng nhập, tick Stay signed in
+  loop luồng nền
+    T->>S: capture_if_new
+    S->>R: Đọc file phiên
+    S->>S: Lưu phiên vào acc mới (vault)
+  end
+  T-->>UI: accounts-changed → acc "sẵn sàng"
+  </pre></div>
+</section>
+
+<section id="switch">
+  <h2><span>4</span>Đổi acc (tráo phiên)</h2>
+  <p class="lead">Quy tắc quan trọng nhất: luôn lưu phiên đang chạy về acc hiện tại trước khi tráo, vì Riot tự làm mới phiên trong lúc chạy.</p>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor U as Người dùng
+  participant UI as AccountsTab
+  participant T as Tauri
+  participant C as Carrier
+  participant S as Switcher
+  participant R as Riot Client
+  U->>UI: Bấm Đăng nhập ở acc B
+  UI->>T: switch_account(B)
+  T->>C: Còn settings chưa trả cho chủ acc A?
+  alt có
+    C->>C: restore (trả settings gốc)
+    opt trả thất bại
+      T-->>UI: Hỏi "vẫn đổi không trả?"
+    end
+  end
+  T->>S: switch_to(B, game sau đăng nhập)
+  S->>S: Game đang chạy? → dừng, báo
+  S->>R: Tắt Riot Client
+  S->>R: Đọc phiên đang chạy
+  S->>S: Lưu về acc A (save-back)
+  S->>R: Ghi phiên của B (hoặc xóa nếu B chưa có)
+  S->>S: active = B, lưu vault
+  S->>R: Mở Riot Client (+ Valorant / LMHT nếu chọn)
+  opt Áp settings sau đăng nhập (acc không phải acc chính)
+    T->>C: Chờ Valorant sẵn sàng ≤ 2 phút rồi apply
+    T-->>UI: event apply-result
+  end
+  </pre></div>
+</section>
+
+<section id="carry">
+  <h2><span>5</span>Mang settings Valorant (từ v1)</h2>
+  <p class="lead">Chỉ chạy khi Valorant đang mở, qua API nội bộ của game. Settings gốc của chủ acc luôn được sao lưu trước khi ghi đè.</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  subgraph Mine["Trên acc của bạn"]
+    S1["Lưu settings của tôi"] --> F1[("my-settings.json")]
+  end
+  subgraph Borrow["Trên acc mượn"]
+    A1["Áp settings"] --> B1["Sao lưu settings gốc<br/>backups/&lt;puuid&gt;.json"]
+    B1 --> A2["Ghi settings của bạn lên acc"]
+    A2 --> P{{"Chờ trả"}}
+    P --> R1["Trả settings<br/>(nút, trước khi đổi acc, khi thoát app)"]
+    R1 --> R2["Ghi lại bản gốc, đánh dấu đã trả"]
+  end
+  F1 --> A2
+  </pre></div>
+  <ul class="notes">
+    <li>Khi thoát app từ khay mà còn acc chưa trả, app hỏi: trả rồi thoát / vẫn thoát / hủy.</li>
+    <li>Khi game tắt mà chưa trả, luồng nền gửi thông báo nhắc.</li>
+  </ul>
+</section>
+
+<section id="shop">
+  <h2><span>6</span>Xem shop hằng ngày (v3)</h2>
+  <p class="lead">Mỗi acc đọc bằng phiên đã lưu của chính nó, không cần mở game. Riot đổi phiên mỗi lần đọc, nên việc đọc và việc ghi phiên mới diễn ra trong cùng một thao tác có khóa với Switcher.</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart TD
+  O([Mở tab Shop]) --> L["shop_list<br/>accounts + cache + danh mục skin"]
+  L --> V{"Trạng thái từng acc"}
+  V -- "ok (đã đọc sau 07:00 hôm nay)" --> Show["Hiện cache"]
+  V -- "never / needsRelogin" --> Ask["Hiện nhắc đăng nhập<br/>→ tab Tài khoản"]
+  V -- stale --> Q["Hàng đợi: đọc lần lượt từng acc"]
+  RA["Làm mới / Làm mới tất cả"] --> Q
+  CD["Đếm ngược chạm 07:00"] --> L
+  Q --> RS["shop_refresh(acc)"]
+  RS --> Show
+  RS -- lỗi --> E["Lỗi riêng thẻ đó<br/>(copy chi tiết đã che bí mật)"]
+  </pre></div>
+  <p class="lead" style="margin-top:20px">Chi tiết một lần đọc (<code>Switcher::rotate_session</code> + <code>read_shop</code>):</p>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant T as shop_refresh
+  participant S as Switcher (khóa)
+  participant V as Vault
+  participant R as Riot Client
+  participant N as Máy chủ Riot
+  participant K as shop-cache.json
+  T->>S: rotate_session(acc)
+  S->>V: Mở accounts.dat (không mở được → dừng, không ghi)
+  alt acc đang mở trong Riot Client
+    S->>R: Riot Client / game đang chạy?
+    R-->>S: có → dừng: "tắt Riot Client rồi làm mới"
+    S->>R: Đọc phiên đang chạy, lưu về acc (save-back)
+  end
+  S->>S: Acc chưa có phiên / cần đăng nhập lại → dừng, không gọi mạng
+  S->>N: Đổi phiên lấy token (phiên cũ bị vô hiệu)
+  alt Riot từ chối (401 / invalid_grant)
+    S->>V: Đánh dấu acc "cần đăng nhập lại"
+  else Riot cấp phiên mới
+    N-->>S: phiên mới
+    S->>N: entitlements → store (shard ap)
+    N-->>S: 4 skin + giá VP (có thể lỗi)
+    S->>R: Acc đang mở: ghi phiên mới vào file của Riot
+    Note over S,R: Ghi thất bại → bỏ đánh dấu "đang mở"<br/>để lần save-back sau không ghi đè phiên mới
+    S->>V: Lưu phiên mới (kể cả khi bước store lỗi)
+  end
+  S-->>T: 4 skin
+  T->>K: Lưu cache (id skin, giá, giờ đọc)
+  T-->>T: Gắn tên + ảnh từ danh mục skin → ShopView
+  </pre></div>
+  <ul class="notes">
+    <li>Shop đổi lúc 00:00 UTC = <b>07:00 giờ Việt Nam</b>; mỗi acc chỉ cần đọc 1 lần/ngày.</li>
+    <li>Danh mục skin (valorant-api.com) tải khi chưa có hoặc đổi ngôn ngữ; gặp skin lạ thì chỉ tải lại 1 lần mỗi lần chạy app.</li>
+    <li>Giao diện chỉ nhận tên skin, ảnh, giá, giờ, trạng thái — không bao giờ nhận phiên hay token.</li>
+    <li>Riot chặn tạm (403, lỗi mạng) chỉ báo lỗi chung, không đánh dấu acc hỏng.</li>
+  </ul>
+</section>
+
+<section id="states">
+  <h2><span>7</span>Trạng thái của một acc</h2>
+  <div class="diagram"><pre class="mermaid">
+stateDiagram-v2
+  [*] --> never: Thêm acc
+  never --> ready: Đăng nhập lần đầu (capture_if_new)
+  ready --> ready: Đổi acc / đọc shop (phiên mới được lưu)
+  ready --> needsRelogin: Riot từ chối phiên<br/>hoặc phiên đang chạy biến mất
+  needsRelogin --> ready: Đăng nhập lại trong Riot Client
+  ready --> [*]: Xóa acc
+  needsRelogin --> [*]: Xóa acc
+  never --> [*]: Xóa acc
+  </pre></div>
+  <ul class="notes">
+    <li>Không bấm <b>Sign out</b> trong Riot Client: phiên đã lưu sẽ mất. Dùng nút Đăng xuất của app (chỉ xóa file phiên trên máy).</li>
+  </ul>
+</section>
+
+<section id="data">
+  <h2><span>8</span>Dữ liệu lưu trên máy</h2>
+  <table>
+    <tr><th>File</th><th>Chứa</th><th>Bảo vệ</th></tr>
+    <tr><td><code>%AppData%\binh-dan-manager\accounts.dat</code></td><td>Danh sách acc, mật khẩu (nếu nhập), phiên của từng acc, acc đang mở</td><td>Mã hóa cả file bằng DPAPI; không mở được thì không bao giờ ghi đè</td></tr>
+    <tr><td><code>config.json</code></td><td>Theme, ngôn ngữ, game mở sau đăng nhập, áp settings, tab gần nhất</td><td>Không có bí mật</td></tr>
+    <tr><td><code>shop-cache.json</code></td><td>Id skin, giá VP, giờ đọc theo từng acc</td><td>Không có bí mật</td></tr>
+    <tr><td><code>skin-catalog.json</code></td><td>Tên + ảnh skin (công khai)</td><td>Không có bí mật</td></tr>
+    <tr><td><code>my-settings.json</code>, <code>backups\</code></td><td>Settings Valorant của bạn và bản gốc của chủ acc mượn</td><td>Không có bí mật</td></tr>
+    <tr><td><code>logs\</code></td><td>Log xoay vòng</td><td>Mọi mật khẩu/phiên bị che trước khi ghi</td></tr>
+    <tr><td><code>%LocalAppData%\Riot Games\Riot Client\Data\RiotGamesPrivateSettings.yaml</code></td><td>Phiên đang dùng của Riot Client (file của Riot)</td><td>App chỉ đọc / ghi / xóa khi đổi acc hoặc đọc shop</td></tr>
+  </table>
+</section>
+</main>
+<footer>Bình Dân Manager · tài liệu luồng hoạt động · 10/12/2026</footer>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "default", securityLevel: "strict", flowchart: { htmlLabels: true }, sequence: { mirrorActors: false } });
+</script>
+</body>
+</html>
