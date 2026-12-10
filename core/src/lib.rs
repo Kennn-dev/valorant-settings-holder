@@ -10,6 +10,7 @@ pub mod paths;
 pub mod probe;
 pub mod riot;
 pub mod riot_client;
+pub mod shop;
 pub mod store;
 pub mod switcher;
 pub mod vault;
