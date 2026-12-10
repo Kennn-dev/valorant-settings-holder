@@ -177,3 +177,32 @@ impl crate::riot_client::RiotClientControl for FakeClient {
         Ok(())
     }
 }
+
+/// Fake shop API: returns a scripted result and records the refresh values it got.
+pub enum ShopScript {
+    Ok(Vec<crate::shop::cache::Offer>, String),
+    Rejected,
+    Partial(String),
+    Fail,
+}
+pub struct FakeShopApi {
+    pub script: RefCell<ShopScript>,
+    pub calls: RefCell<Vec<String>>,
+}
+impl FakeShopApi {
+    pub fn new(script: ShopScript) -> Self {
+        Self { script: RefCell::new(script), calls: RefCell::new(vec![]) }
+    }
+}
+impl crate::shop::api::ShopApi for FakeShopApi {
+    fn read(&self, refresh: &str) -> Result<crate::shop::api::ShopRead, crate::shop::api::ShopApiError> {
+        use crate::shop::api::{ShopApiError, ShopRead};
+        self.calls.borrow_mut().push(refresh.to_string());
+        match &*self.script.borrow() {
+            ShopScript::Ok(o, r) => Ok(ShopRead { offers: o.clone(), new_refresh: r.clone() }),
+            ShopScript::Rejected => Err(ShopApiError::SessionRejected),
+            ShopScript::Partial(r) => Err(ShopApiError::Partial { new_refresh: r.clone(), error: anyhow::anyhow!("store") }),
+            ShopScript::Fail => Err(ShopApiError::Other(anyhow::anyhow!("network"))),
+        }
+    }
+}

@@ -2,3 +2,5 @@
 pub mod session;
 pub mod cache;
 pub mod catalog;
+pub mod api;
+pub mod reader;
