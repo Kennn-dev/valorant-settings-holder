@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { revealPassword } from "../api";
 import { useT } from "../i18n";
+import { IconEye } from "./icons";
 
 /** Password stays hidden; it is fetched and shown only while the eye is held down. */
 export default function HoldToReveal({ id }: { id: string }) {
@@ -38,7 +39,7 @@ export default function HoldToReveal({ id }: { id: string }) {
         onPointerCancel={hide}
         onContextMenu={(e) => e.preventDefault()}
       >
-        👁
+        <IconEye />
       </button>
     </span>
   );

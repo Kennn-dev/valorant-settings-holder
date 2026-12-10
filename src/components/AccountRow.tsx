@@ -1,6 +1,7 @@
 import type { AccountView } from "../api";
 import { useT } from "../i18n";
 import HoldToReveal from "./HoldToReveal";
+import { IconCopy, IconStar } from "./icons";
 
 type Props = {
   a: AccountView;
@@ -25,12 +26,12 @@ export default function AccountRow({ a, busy, onLogin, onEdit, onDelete, onToggl
           title={t("acc.toggleMain")}
           onClick={onToggleMain}
         >
-          ★
+          <IconStar filled={a.isMain} />
         </button>
         <div className="acc-text">
           <div className="acc-name">
             <span>{a.label}</span>
-            {a.isMain && <span className="tag">{t("acc.main")}</span>}
+            {a.isMain && <span className="tag tag-muted">{t("acc.main")}</span>}
             {a.isActive && <span className="tag tag-live">{t("acc.active")}</span>}
           </div>
           <div className={`acc-state state-${a.session}`}>{t(`acc.state.${a.session}`)}</div>
@@ -46,7 +47,7 @@ export default function AccountRow({ a, busy, onLogin, onEdit, onDelete, onToggl
           <span className="cred-text">{a.username ?? "—"}</span>
           {a.username && (
             <button type="button" className="icon-btn" aria-label={t("acc.copyUser")} title={t("acc.copyUser")} onClick={() => onCopy("username")}>
-              ⧉
+              <IconCopy />
             </button>
           )}
         </span>
@@ -54,7 +55,7 @@ export default function AccountRow({ a, busy, onLogin, onEdit, onDelete, onToggl
           <span className="cred">
             <HoldToReveal id={a.id} />
             <button type="button" className="icon-btn" aria-label={t("acc.copyPass")} title={t("acc.copyPass")} onClick={() => onCopy("password")}>
-              ⧉
+              <IconCopy />
             </button>
           </span>
         ) : (

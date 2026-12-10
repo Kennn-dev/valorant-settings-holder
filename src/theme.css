@@ -83,6 +83,7 @@ button { font: inherit; color: inherit; }
 
 .icon-btn, .seg button {
   min-width: 32px; height: 32px; padding: 0 8px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
   background: transparent; border: 1px solid var(--line); color: var(--muted);
   font: 500 12px/1 var(--font-mono);
   transition: color 140ms ease, border-color 140ms ease;
@@ -168,13 +169,15 @@ button { font: inherit; color: inherit; }
 .acc-main { display: flex; align-items: center; gap: 10px; }
 .acc-text { flex: 1; min-width: 0; }
 .acc-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font: 700 18px/1.2 var(--font-display); }
+.tag-muted { color: var(--muted); border-color: var(--line); }
 .tag-live { color: var(--ink); background: var(--accent); border-color: var(--accent); }
 [data-theme="light"] .tag-live { color: #fff; }
 .acc-state { font: 400 11px/1.4 var(--font-mono); color: var(--muted); }
 .state-ready { color: var(--ok); }
 .state-needsRelogin { color: var(--warn); }
-.star { width: 28px; height: 28px; padding: 0; cursor: pointer; background: none; border: 1px solid var(--line); color: var(--muted); font-size: 14px; }
-.star.on { color: var(--accent); border-color: var(--accent); }
+.star { width: 28px; height: 28px; padding: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; background: none; border: 1px solid transparent; color: var(--muted); border-radius: 2px; transition: color 140ms ease; }
+.star:hover { color: var(--ink); }
+.star.on { color: var(--accent); }
 .acc-creds { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font: 400 12px/1 var(--font-mono); color: var(--muted); }
 .cred { display: inline-flex; align-items: center; gap: 6px; }
 .cred .icon-btn { min-width: 26px; height: 26px; padding: 0 6px; font-size: 13px; }
