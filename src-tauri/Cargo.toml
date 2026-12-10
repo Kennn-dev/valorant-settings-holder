@@ -1,6 +1,6 @@
 [package]
 name = "binh-dan-manager"
-version = "0.1.0"
+version = "0.3.0"
 description = "Riot account switcher and Valorant settings carrier"
 authors = ["Nhat Hoang"]
 edition = "2024"
