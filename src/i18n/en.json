@@ -72,5 +72,16 @@
   "update.install": "Update",
   "update.installing": "Updating…",
   "window.minimize": "Minimize",
-  "window.hide": "Hide to tray"
+  "window.hide": "Hide to tray",
+  "tabs.shop": "Shop",
+  "shop.reset": "Shop resets in",
+  "shop.refreshAll": "Refresh all",
+  "shop.refresh": "Refresh",
+  "shop.loading": "Reading shop…",
+  "shop.readAt": "Read at {time}",
+  "shop.never": "This account has never signed in — sign in once to see its shop.",
+  "shop.relogin": "Session expired — sign in again to see the shop.",
+  "shop.reloginBtn": "Sign in again",
+  "shop.empty": "No accounts yet. Add one and sign in once to see its shop every day.",
+  "shop.note": "Uses each account's saved session, no need to open the game."
 }

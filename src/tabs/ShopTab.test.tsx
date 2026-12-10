@@ -1,0 +1,98 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ShopView } from "../api";
+import { I18nProvider } from "../i18n";
+import { formatCountdown } from "../components/Countdown";
+
+const api = vi.hoisted(() => ({
+  shopList: vi.fn(),
+  shopRefresh: vi.fn(),
+  onAccountsChanged: vi.fn(),
+}));
+vi.mock("../api", async (orig) => ({ ...(await orig<object>()), ...api }));
+
+import ShopTab from "./ShopTab";
+
+const offers = [
+  { name: "Prime Vandal", icon: "a.png", costVp: 1775 },
+  { name: "Reaver Knife", icon: null, costVp: 3550 },
+  { name: "Ion Phantom", icon: "c.png", costVp: 1775 },
+  { name: "Glitchpop Odin", icon: "d.png", costVp: 2175 },
+];
+function view(over: Partial<ShopView>): ShopView {
+  return { accountId: "a", label: "Nhat", state: "ok", readAt: "2026-12-10T01:00:00Z", offers, ...over };
+}
+const nextReset = new Date(Date.now() + 3_600_000).toISOString();
+
+function renderTab(onGoAccounts = vi.fn()) {
+  render(
+    <I18nProvider lang="vi">
+      <ShopTab onGoAccounts={onGoAccounts} />
+    </I18nProvider>,
+  );
+  return onGoAccounts;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.onAccountsChanged.mockResolvedValue(() => {});
+});
+
+describe("ShopTab", () => {
+  it("refreshes_only_stale_accounts", async () => {
+    api.shopList.mockResolvedValue({
+      nextReset,
+      accounts: [view({ accountId: "a" }), view({ accountId: "b", label: "Bạn A", state: "stale" }), view({ accountId: "c", label: "Bạn B", state: "never", offers: [], readAt: null })],
+    });
+    api.shopRefresh.mockResolvedValue(view({ accountId: "b", label: "Bạn A" }));
+    renderTab();
+    await waitFor(() => expect(api.shopRefresh).toHaveBeenCalledTimes(1));
+    expect(api.shopRefresh).toHaveBeenCalledWith("b");
+    expect(await screen.findAllByText("Prime Vandal")).toHaveLength(2);
+  });
+
+  it("one_failing_account_does_not_block_others", async () => {
+    api.shopList.mockResolvedValue({
+      nextReset,
+      accounts: [view({ accountId: "a", state: "stale", offers: [] }), view({ accountId: "b", label: "Bạn A", state: "stale", offers: [] })],
+    });
+    api.shopRefresh.mockImplementation((id: string) =>
+      id === "a" ? Promise.reject({ kind: "other", message: "mạng lỗi", details: "d" }) : Promise.resolve(view({ accountId: "b", label: "Bạn A" })),
+    );
+    renderTab();
+    expect(await screen.findByText("mạng lỗi")).toBeInTheDocument();
+    expect(await screen.findByText("Prime Vandal")).toBeInTheDocument();
+    expect(api.shopRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("empty_state_shows_add_button", async () => {
+    api.shopList.mockResolvedValue({ nextReset, accounts: [] });
+    const go = renderTab();
+    await userEvent.click(await screen.findByRole("button", { name: "+ Thêm acc" }));
+    expect(go).toHaveBeenCalledWith(true);
+  });
+
+  it("relogin_card_links_to_accounts", async () => {
+    api.shopList.mockResolvedValue({ nextReset, accounts: [view({ state: "needsRelogin", offers: [], readAt: null })] });
+    const go = renderTab();
+    const card = (await screen.findByText("Nhat")).closest("article")!;
+    await userEvent.click(within(card).getByRole("button", { name: "Đăng nhập lại" }));
+    expect(go).toHaveBeenCalledWith(false);
+    expect(api.shopRefresh).not.toHaveBeenCalled();
+  });
+
+  it("refresh_all_reads_every_readable_account", async () => {
+    api.shopList.mockResolvedValue({ nextReset, accounts: [view({ accountId: "a" }), view({ accountId: "c", state: "never", offers: [], readAt: null })] });
+    api.shopRefresh.mockResolvedValue(view({ accountId: "a" }));
+    renderTab();
+    await userEvent.click(await screen.findByRole("button", { name: "Làm mới tất cả" }));
+    await waitFor(() => expect(api.shopRefresh).toHaveBeenCalledWith("a"));
+    expect(api.shopRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("countdown_formats_hh_mm_ss", () => {
+    expect(formatCountdown(3_723_000)).toBe("01:02:03");
+    expect(formatCountdown(-5)).toBe("00:00:00");
+  });
+});

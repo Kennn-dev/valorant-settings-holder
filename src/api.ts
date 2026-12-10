@@ -20,7 +20,8 @@ export type Status = {
 export type Theme = "dark" | "light";
 export type Lang = "vi" | "en";
 export type AfterLogin = "none" | "valorant" | "league";
-export type AppConfig = { theme: Theme; lang: Lang; afterLogin: AfterLogin; applySettings: boolean };
+export type Tab = "shop" | "accounts" | "settings";
+export type AppConfig = { theme: Theme; lang: Lang; afterLogin: AfterLogin; applySettings: boolean; lastTab?: Tab };
 
 export type SessionState = "ready" | "never" | "needsRelogin";
 export type AccountView = {
@@ -88,3 +89,11 @@ export function errorMessage(e: unknown, fallback: string): string {
 export function isUiError(e: unknown): e is UiError {
   return !!e && typeof e === "object" && "kind" in e && "message" in e;
 }
+
+// v3 Shop
+export type ShopState = "ok" | "stale" | "never" | "needsRelogin";
+export type OfferView = { name: string; icon: string | null; costVp: number };
+export type ShopView = { accountId: string; label: string; state: ShopState; readAt: string | null; offers: OfferView[] };
+export type ShopList = { nextReset: string; accounts: ShopView[] };
+export const shopList = () => invoke<ShopList>("shop_list");
+export const shopRefresh = (id: string) => invoke<ShopView>("shop_refresh", { id });

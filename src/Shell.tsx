@@ -1,22 +1,26 @@
 import { useEffect, useState } from "react";
-import { checkUpdate, getConfig, installUpdate, setConfig, type AppConfig } from "./api";
+import { checkUpdate, getConfig, installUpdate, setConfig, type AppConfig, type Tab } from "./api";
 import TitleBar from "./components/TitleBar";
 import { IconMoon, IconSun } from "./components/icons";
 import { I18nProvider, useT } from "./i18n";
 import AccountsTab from "./tabs/AccountsTab";
 import SettingsTab from "./tabs/SettingsTab";
+import ShopTab from "./tabs/ShopTab";
 import "./theme.css";
 
 const DEFAULT_CONFIG: AppConfig = { theme: "dark", lang: "vi", afterLogin: "none", applySettings: false };
 
-type Tab = "accounts" | "settings";
-
 function Frame({ config, onChange }: { config: AppConfig; onChange: (c: AppConfig) => void }) {
   const t = useT();
-  const [tab, setTab] = useState<Tab>("accounts");
+  const tab: Tab = config.lastTab ?? "shop";
+  const [autoAdd, setAutoAdd] = useState(false);
+  const setTab = (k: Tab) => {
+    setAutoAdd(false);
+    if (k !== tab) onChange({ ...config, lastTab: k });
+  };
   const [update, setUpdate] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
-  const tabs: Tab[] = ["accounts", "settings"];
+  const tabs: Tab[] = ["shop", "accounts", "settings"];
 
   useEffect(() => {
     checkUpdate()
@@ -83,13 +87,22 @@ function Frame({ config, onChange }: { config: AppConfig; onChange: (c: AppConfi
       </nav>
 
       <section className="tab-area">
-        {tab === "accounts" ? <AccountsTab config={config} onConfig={onChange} /> : <SettingsTab />}
+        {tab === "shop" && (
+          <ShopTab
+            onGoAccounts={(add) => {
+              onChange({ ...config, lastTab: "accounts" });
+              setAutoAdd(add);
+            }}
+          />
+        )}
+        {tab === "accounts" && <AccountsTab config={config} onConfig={onChange} autoAdd={autoAdd} />}
+        {tab === "settings" && <SettingsTab />}
       </section>
     </main>
   );
 }
 
-/** App frame: loads config, applies theme and language, hosts the two tabs. */
+/** App frame: loads config, applies theme and language, hosts the tabs. */
 export default function Shell() {
   const [config, setLocal] = useState<AppConfig>(DEFAULT_CONFIG);
 

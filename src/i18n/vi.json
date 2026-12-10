@@ -72,5 +72,16 @@
   "update.install": "Cập nhật",
   "update.installing": "Đang cập nhật…",
   "window.minimize": "Thu nhỏ",
-  "window.hide": "Ẩn xuống khay"
+  "window.hide": "Ẩn xuống khay",
+  "tabs.shop": "Shop",
+  "shop.reset": "Shop đổi sau",
+  "shop.refreshAll": "Làm mới tất cả",
+  "shop.refresh": "Làm mới",
+  "shop.loading": "Đang đọc shop…",
+  "shop.readAt": "Đọc lúc {time}",
+  "shop.never": "Acc này chưa đăng nhập lần nào — đăng nhập một lần để xem shop.",
+  "shop.relogin": "Phiên đã hết hạn — đăng nhập lại để xem shop.",
+  "shop.reloginBtn": "Đăng nhập lại",
+  "shop.empty": "Chưa có acc nào. Thêm acc và đăng nhập một lần để xem shop mỗi ngày.",
+  "shop.note": "Dùng phiên đã lưu của từng acc, không cần mở game."
 }

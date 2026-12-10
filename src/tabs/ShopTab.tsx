@@ -1,0 +1,154 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  errorMessage,
+  isUiError,
+  onAccountsChanged,
+  shopList,
+  shopRefresh,
+  type ShopList,
+  type ShopView,
+  type UiError,
+} from "../api";
+import Countdown from "../components/Countdown";
+import ErrorNotice from "../components/ErrorNotice";
+import { useT } from "../i18n";
+
+const readable = (v: ShopView) => v.state === "ok" || v.state === "stale";
+
+/** Tab "Shop" (spec v3): today's 4 skins for every saved account. */
+export default function ShopTab({ onGoAccounts }: { onGoAccounts: (add: boolean) => void }) {
+  const t = useT();
+  const [list, setList] = useState<ShopList | null>(null);
+  const [loading, setLoading] = useState<ReadonlySet<string>>(new Set());
+  const [errors, setErrors] = useState<Record<string, UiError>>({});
+  const inflight = useRef(new Set<string>());
+
+  const toError = useCallback(
+    (e: unknown): UiError => (isUiError(e) ? e : { kind: "other", message: errorMessage(e, t("error.generic")), details: "" }),
+    [t],
+  );
+
+  // One account at a time: each read rotates that account's session.
+  const refresh = useCallback(
+    async (ids: string[]) => {
+      for (const id of ids) {
+        if (inflight.current.has(id)) continue;
+        inflight.current.add(id);
+        setLoading((s) => new Set(s).add(id));
+        try {
+          const v = await shopRefresh(id);
+          setList((l) => l && { ...l, accounts: l.accounts.map((a) => (a.accountId === id ? v : a)) });
+          setErrors(({ [id]: _, ...rest }) => rest);
+        } catch (e) {
+          setErrors((m) => ({ ...m, [id]: toError(e) }));
+        } finally {
+          inflight.current.delete(id);
+          setLoading((s) => {
+            const n = new Set(s);
+            n.delete(id);
+            return n;
+          });
+        }
+      }
+    },
+    [toError],
+  );
+
+  const load = useCallback(async () => {
+    const l = await shopList();
+    setList(l);
+    await refresh(l.accounts.filter((a) => a.state === "stale").map((a) => a.accountId));
+  }, [refresh]);
+
+  useEffect(() => {
+    load().catch(() => {});
+    const un = onAccountsChanged(() => {
+      shopList().then(setList).catch(() => {});
+    });
+    return () => {
+      un.then((f) => f()).catch(() => {});
+    };
+  }, [load]);
+
+  if (!list) return <p className="muted">{t("shop.loading")}</p>;
+
+  if (list.accounts.length === 0) {
+    return (
+      <div className="panel shop-empty">
+        <p>{t("shop.empty")}</p>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => onGoAccounts(true)}>
+          {t("acc.add")}
+        </button>
+      </div>
+    );
+  }
+
+  const time = (iso: string) => new Date(iso).toLocaleString(undefined, { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+
+  return (
+    <div className="shop">
+      <div className="shop-head">
+        <div>
+          <span className="panel-title">{t("shop.reset")}</span>
+          <Countdown target={list.nextReset} onDone={() => load().catch(() => {})} />
+        </div>
+        <button
+          type="button"
+          className="btn btn-quiet btn-sm"
+          disabled={loading.size > 0}
+          onClick={() => void refresh(list.accounts.filter(readable).map((a) => a.accountId))}
+        >
+          {t("shop.refreshAll")}
+        </button>
+      </div>
+      <p className="muted">{t("shop.note")}</p>
+
+      {list.accounts.map((a) => {
+        const busy = loading.has(a.accountId);
+        return (
+          <article key={a.accountId} className="shop-card" aria-busy={busy}>
+            <header className="shop-card-head">
+              <strong className="shop-label">{a.label}</strong>
+              {a.readAt && <span className="muted">{t("shop.readAt", { time: time(a.readAt) })}</span>}
+              {readable(a) && (
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-sm shop-refresh"
+                  disabled={busy}
+                  onClick={() => void refresh([a.accountId])}
+                >
+                  {busy ? t("shop.loading") : t("shop.refresh")}
+                </button>
+              )}
+            </header>
+
+            {errors[a.accountId] && <ErrorNotice error={errors[a.accountId]} />}
+
+            {(a.state === "never" || a.state === "needsRelogin") && (
+              <div className="shop-msg">
+                <span className="muted">{t(a.state === "never" ? "shop.never" : "shop.relogin")}</span>
+                <button type="button" className="btn btn-quiet btn-sm" onClick={() => onGoAccounts(false)}>
+                  {t("shop.reloginBtn")}
+                </button>
+              </div>
+            )}
+
+            {a.offers.length > 0 && (
+              <ul className={a.state === "stale" ? "skins skins-stale" : "skins"}>
+                {a.offers.map((o, i) => (
+                  <li key={i} className="skin">
+                    <div className="skin-img">{o.icon ? <img src={o.icon} alt="" loading="lazy" /> : null}</div>
+                    <span className="skin-name">{o.name}</span>
+                    <span className="skin-cost">
+                      {o.costVp.toLocaleString()} <small>VP</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+        );
+      })}
+    </div>
+  );
+}

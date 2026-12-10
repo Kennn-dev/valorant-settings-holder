@@ -38,7 +38,16 @@ type Dialog =
 type Form = { mode: "add" } | { mode: "edit"; a: AccountView } | null;
 
 /** Tab "Tài khoản": saved Riot accounts, switching by session swap (spec v2 §5.1–5.3). */
-export default function AccountsTab({ config, onConfig }: { config: AppConfig; onConfig: (c: AppConfig) => void }) {
+export default function AccountsTab({
+  config,
+  onConfig,
+  autoAdd = false,
+}: {
+  config: AppConfig;
+  onConfig: (c: AppConfig) => void;
+  /** Open the add form right away (from the Shop tab's empty state). */
+  autoAdd?: boolean;
+}) {
   const t = useT();
   const [accounts, setAccounts] = useState<AccountView[]>([]);
   const [startup, setStartup] = useState<StartupInfo | null>(null);
@@ -46,7 +55,7 @@ export default function AccountsTab({ config, onConfig }: { config: AppConfig; o
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [form, setForm] = useState<Form>(null);
+  const [form, setForm] = useState<Form>(autoAdd ? { mode: "add" } : null);
   const [importLabel, setImportLabel] = useState("");
 
   const toError = useCallback(

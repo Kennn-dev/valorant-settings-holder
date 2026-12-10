@@ -16,7 +16,14 @@ const api = vi.hoisted(() => ({
   installUpdate: vi.fn(),
 }));
 vi.mock("./api", async (orig) => ({ ...(await orig<object>()), ...api }));
-vi.mock("./tabs/AccountsTab", () => ({ default: () => <div>accounts-tab-body</div> }));
+vi.mock("./tabs/AccountsTab", () => ({ default: ({ autoAdd }: { autoAdd?: boolean }) => <div>accounts-tab-body{autoAdd ? "-add" : ""}</div> }));
+vi.mock("./tabs/ShopTab", () => ({
+  default: ({ onGoAccounts }: { onGoAccounts: (add: boolean) => void }) => (
+    <button type="button" onClick={() => onGoAccounts(true)}>
+      shop-tab-body
+    </button>
+  ),
+}));
 
 import Shell from "./Shell";
 
@@ -33,11 +40,29 @@ beforeEach(() => {
 });
 
 describe("Shell", () => {
-  it("defaults_to_dark_vi_accounts_tab", async () => {
+  it("defaults_to_dark_vi_shop_tab", async () => {
+    render(<Shell />);
+    expect(await screen.findByText("shop-tab-body")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Shop" })).toHaveAttribute("aria-selected", "true");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("opens_last_tab", async () => {
+    api.getConfig.mockResolvedValue({ ...cfg, lastTab: "accounts" });
     render(<Shell />);
     expect(await screen.findByText("accounts-tab-body")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Tài khoản" })).toHaveAttribute("aria-selected", "true");
-    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("tab_change_is_saved", async () => {
+    render(<Shell />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Tài khoản" }));
+    expect(api.setConfig).toHaveBeenCalledWith({ ...cfg, lastTab: "accounts" });
+  });
+
+  it("shop_add_opens_accounts_add_form", async () => {
+    render(<Shell />);
+    await userEvent.click(await screen.findByText("shop-tab-body"));
+    expect(await screen.findByText("accounts-tab-body-add")).toBeInTheDocument();
   });
 
   it("theme_toggle_sets_data_theme_and_saves_config", async () => {
@@ -62,7 +87,7 @@ describe("Shell", () => {
 
   it("update_banner_only_when_available", async () => {
     render(<Shell />);
-    await screen.findByText("accounts-tab-body");
+    await screen.findByText("shop-tab-body");
     expect(screen.queryByText(/Có bản mới/)).toBeNull();
   });
 
