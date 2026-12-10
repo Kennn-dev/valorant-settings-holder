@@ -14,11 +14,12 @@ vi.mock("../api", async (orig) => ({ ...(await orig<object>()), ...api }));
 
 import ShopTab from "./ShopTab";
 
+const premium = { name: "Premium", color: "#d1548d", icon: "p.png" };
 const offers = [
-  { name: "Prime Vandal", icon: "a.png", costVp: 1775 },
-  { name: "Reaver Knife", icon: null, costVp: 3550 },
-  { name: "Ion Phantom", icon: "c.png", costVp: 1775 },
-  { name: "Glitchpop Odin", icon: "d.png", costVp: 2175 },
+  { name: "Prime Vandal", icon: "a.png", costVp: 1775, tier: premium },
+  { name: "Reaver Knife", icon: null, costVp: 3550, tier: null },
+  { name: "Ion Phantom", icon: "c.png", costVp: 1775, tier: premium },
+  { name: "Glitchpop Odin", icon: "d.png", costVp: 2175, tier: null },
 ];
 function view(over: Partial<ShopView>): ShopView {
   return { accountId: "a", label: "Nhat", state: "ok", readAt: "2026-12-10T01:00:00Z", offers, ...over };
@@ -112,6 +113,16 @@ describe("ShopTab", () => {
     const scroller = card.closest(".tab-body")!;
     expect(scroller).not.toBeNull();
     expect(scroller.contains(screen.getByRole("button", { name: "Làm mới tất cả" }))).toBe(false);
+  });
+
+  it("skin_tile_uses_tier_color_and_icon", async () => {
+    api.shopList.mockResolvedValue({ nextReset, accounts: [view({})] });
+    renderTab();
+    const tile = (await screen.findByText("Prime Vandal")).closest("li")!;
+    expect(tile.style.getPropertyValue("--tier")).toBe("#d1548d");
+    expect(within(tile).getByRole("img", { name: "Premium" })).toHaveAttribute("src", "p.png");
+    const plain = screen.getByText("Reaver Knife").closest("li")!;
+    expect(plain.style.getPropertyValue("--tier")).toBe("");
   });
 
   it("countdown_formats_hh_mm_ss", () => {

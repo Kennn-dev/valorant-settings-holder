@@ -92,7 +92,8 @@ export function isUiError(e: unknown): e is UiError {
 
 // v3 Shop
 export type ShopState = "ok" | "stale" | "never" | "needsRelogin";
-export type OfferView = { name: string; icon: string | null; costVp: number };
+export type TierView = { name: string; color: string; icon: string | null };
+export type OfferView = { name: string; icon: string | null; costVp: number; tier: TierView | null };
 export type ShopView = { accountId: string; label: string; state: ShopState; readAt: string | null; offers: OfferView[] };
 export type ShopList = { nextReset: string; accounts: ShopView[] };
 export const shopList = () => invoke<ShopList>("shop_list");

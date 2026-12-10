@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   errorMessage,
   isUiError,
@@ -212,7 +218,23 @@ export default function ShopTab({
                   }
                 >
                   {a.offers.map((o, i) => (
-                    <li key={i} className="skin">
+                    <li
+                      key={i}
+                      className={o.tier ? "skin skin-tiered" : "skin"}
+                      style={
+                        o.tier
+                          ? ({ "--tier": o.tier.color } as CSSProperties)
+                          : undefined
+                      }
+                    >
+                      {o.tier?.icon && (
+                        <img
+                          className="skin-tier"
+                          src={o.tier.icon}
+                          alt={o.tier.name}
+                          title={o.tier.name}
+                        />
+                      )}
                       <div className="skin-img">
                         {o.icon ? (
                           <img src={o.icon} alt="" loading="lazy" />

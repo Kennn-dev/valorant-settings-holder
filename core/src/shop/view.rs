@@ -19,10 +19,20 @@ pub enum ShopState {
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
+pub struct TierView {
+    pub name: String,
+    /// CSS hex for the tile background, like the in-game store.
+    pub color: String,
+    pub icon: Option<String>,
+}
+
+#[derive(Serialize, Clone, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct OfferView {
     pub name: String,
     pub icon: Option<String>,
     pub cost_vp: u32,
+    pub tier: Option<TierView>,
 }
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
@@ -44,6 +54,11 @@ pub fn offer_views(offers: &[Offer], catalog: Option<&Catalog>) -> Vec<OfferView
                 name: info.map_or_else(|| "?".to_string(), |i| i.name.clone()),
                 icon: info.and_then(|i| i.icon.clone()),
                 cost_vp: o.cost_vp,
+                tier: catalog.and_then(|c| c.tier_of(&o.skin_level_id)).map(|t| TierView {
+                    name: t.name.clone(),
+                    color: t.color.clone(),
+                    icon: t.icon.clone(),
+                }),
             }
         })
         .collect()
@@ -83,7 +98,7 @@ mod tests {
     use super::*;
     use crate::accounts::AccountsFile;
     use crate::shop::cache::{CachedShop, Offer};
-    use crate::shop::catalog::parse_skinlevels;
+    use crate::shop::catalog::parse_catalog;
 
     fn t(s: &str) -> DateTime<Utc> {
         DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
@@ -103,7 +118,13 @@ mod tests {
         let offers = vec![Offer { skin_level_id: "AAA-1".into(), cost_vp: 1775 }, Offer { skin_level_id: "new".into(), cost_vp: 875 }];
         c.by_account.insert(ok.clone(), CachedShop { offers: offers.clone(), read_at: t("2026-12-10T01:00:00Z") });
         c.by_account.insert(old.clone(), CachedShop { offers, read_at: t("2026-12-09T01:00:00Z") });
-        let cat = parse_skinlevels(r#"{"data":[{"uuid":"aaa-1","displayName":"Prime Vandal","displayIcon":"i.png"}]}"#, "v", "vi-VN").unwrap();
+        let cat = parse_catalog(
+            r#"{"data":[{"displayName":"Prime Vandal","contentTierUuid":"t-p","displayIcon":null,"levels":[{"uuid":"aaa-1","displayIcon":"i.png"}]}]}"#,
+            r#"{"data":[{"uuid":"t-p","devName":"Premium","rank":2,"highlightColor":"d1548dff","displayIcon":"p.png"}]}"#,
+            "v",
+            "vi-VN",
+        )
+        .unwrap();
         (f, c, cat, [ok, old, never, bad])
     }
 
@@ -121,9 +142,19 @@ mod tests {
     fn unknown_skin_gets_fallback_name() {
         let (f, c, cat, _) = setup();
         let v = build_views(&f, &c, Some(&cat), t("2026-12-10T10:00:00Z"));
-        assert_eq!(v[0].offers[0], OfferView { name: "Prime Vandal".into(), icon: Some("i.png".into()), cost_vp: 1775 });
+        assert_eq!(v[0].offers[0].name, "Prime Vandal");
+        assert_eq!(v[0].offers[0].icon.as_deref(), Some("i.png"));
+        assert_eq!(v[0].offers[0].cost_vp, 1775);
         assert_eq!(v[0].offers[1].name, "?");
+        assert_eq!(v[0].offers[1].tier, None);
         assert!(!covers(&cat, &c.by_account[&v[0].account_id].offers));
+    }
+
+    #[test]
+    fn offer_carries_tier_color_and_icon() {
+        let (f, c, cat, _) = setup();
+        let v = build_views(&f, &c, Some(&cat), t("2026-12-10T10:00:00Z"));
+        assert_eq!(v[0].offers[0].tier, Some(TierView { name: "Premium".into(), color: "#d1548d".into(), icon: Some("p.png".into()) }));
     }
 
     #[test]
