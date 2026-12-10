@@ -55,11 +55,18 @@ button { font: inherit; color: inherit; }
 
 /* Custom title bar: the whole strip drags the window; buttons opt out. */
 .titlebar {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--gap);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
   height: 44px; padding: 0 0 0 var(--edge); flex: none; user-select: none; -webkit-user-select: none;
 }
-.tb-brand { font: 600 18px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; }
-.tb-accent { color: var(--accent); }
+.tb-brand { display: flex; align-items: center; gap: 10px; }
+/* Placeholder logo badge (angular, matches the corner-cut theme). Swap for a real logo later. */
+.tb-logo {
+  flex: none; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent); color: #fff; font: 700 15px/1 var(--font-display); clip-path: var(--clip-sm);
+}
+.tb-name { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+.tb-app { font: 700 18px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.01em; color: var(--accent); white-space: nowrap; }
+.tb-sub { font: 500 12px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.16em; color: var(--muted); }
 .tb-tools { display: flex; align-items: center; gap: 6px; height: 100%; }
 .tb-tools .icon-btn, .tb-tools .seg button { height: 26px; min-width: 28px; }
 .tb-btn {
@@ -89,7 +96,7 @@ button { font: inherit; color: inherit; }
 .tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); }
 .tab {
   padding: 8px 0; margin-bottom: -1px; background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer;
-  font: 600 15px/1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  font: 700 15px/1 var(--font-display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted);
 }
 .tab.on { color: var(--ink); border-bottom-color: var(--accent); }
 .tab:hover { color: var(--ink); }
@@ -103,7 +110,7 @@ button { font: inherit; color: inherit; }
   background: var(--surface); border: 1px solid var(--line); clip-path: var(--clip);
 }
 .panel-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gap); }
-.panel-title { font: 600 14px/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.panel-title { font: 700 13px/1.2 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .meta { font: 400 11px/1.3 var(--font-mono); color: var(--muted); }
 .muted { color: var(--muted); font-size: 13px; }
 
@@ -120,7 +127,7 @@ button { font: inherit; color: inherit; }
 
 .btn {
   min-height: 44px; padding: 0 16px; cursor: pointer; border: 1px solid transparent; white-space: nowrap;
-  font: 600 15px/1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase;
+  font: 700 15px/1 var(--font-display); letter-spacing: 0.04em; text-transform: uppercase;
   transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
 }
 .btn:hover:not(:disabled) { transform: translateY(-1px); }
@@ -160,7 +167,7 @@ button { font: inherit; color: inherit; }
 .acc-row.active { border-color: var(--accent); }
 .acc-main { display: flex; align-items: center; gap: 10px; }
 .acc-text { flex: 1; min-width: 0; }
-.acc-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font: 600 18px/1.2 var(--font-display); }
+.acc-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font: 700 18px/1.2 var(--font-display); }
 .tag-live { color: var(--ink); background: var(--accent); border-color: var(--accent); }
 [data-theme="light"] .tag-live { color: #fff; }
 .acc-state { font: 400 11px/1.4 var(--font-mono); color: var(--muted); }
@@ -171,8 +178,26 @@ button { font: inherit; color: inherit; }
 .acc-creds { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font: 400 12px/1 var(--font-mono); color: var(--muted); }
 .cred { display: inline-flex; align-items: center; gap: 6px; }
 .cred .icon-btn { min-width: 26px; height: 26px; padding: 0 6px; font-size: 13px; }
-.reveal { display: inline-flex; align-items: center; gap: 6px; }
-.secret { min-width: 64px; color: var(--ink); user-select: text; }
+.reveal { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.secret-dots { min-width: 64px; color: var(--ink); letter-spacing: 1px; }
+/* The revealed value floats above the dots so showing it never changes the
+   row size (which otherwise made scrollbars toggle and the app flicker). */
+.secret-shown {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  max-width: 240px;
+  padding: 5px 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+  color: var(--ink);
+  font: 400 12px/1.4 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  z-index: 5;
+  pointer-events: none;
+}
 .row-tools { margin-left: auto; display: inline-flex; gap: 12px; }
 
 .form { gap: 10px; }
@@ -186,7 +211,7 @@ button { font: inherit; color: inherit; }
 .warn-line { color: var(--warn); font-size: 13px; }
 
 .after { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
-.after legend { padding: 0; margin-bottom: 6px; font: 600 12px/1 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.after legend { padding: 0; margin-bottom: 6px; font: 700 12px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .after-opts { display: flex; gap: 6px; }
 .opt { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 8px; border: 1px solid var(--line); font-size: 12px; cursor: pointer; text-align: center; }
 .opt input { position: absolute; opacity: 0; pointer-events: none; }

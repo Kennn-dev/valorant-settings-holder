@@ -8,7 +8,12 @@ export default function TitleBar({ children }: { children?: ReactNode }) {
   return (
     <header className="titlebar" data-tauri-drag-region data-testid="titlebar">
       <span className="tb-brand" data-tauri-drag-region>
-        <span className="tb-accent">Bình Dân</span> Manager
+        {/* Placeholder logo — thay bằng <img className="tb-logo" src=… /> khi có logo */}
+        <span className="tb-logo" aria-hidden="true">B</span>
+        <span className="tb-name">
+          <span className="tb-app">Bình Dân</span>
+          <span className="tb-sub">Manager</span>
+        </span>
       </span>
       <div className="tb-tools">
         {children}
