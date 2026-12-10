@@ -105,6 +105,15 @@ describe("ShopTab", () => {
     expect(await screen.findByText("Đang mở Riot Client — tắt Riot Client rồi bấm Làm mới để xem shop mới của acc này.")).toBeInTheDocument();
   });
 
+  it("cards_scroll_under_fixed_header", async () => {
+    api.shopList.mockResolvedValue({ nextReset, accounts: [view({})] });
+    renderTab();
+    const card = (await screen.findByText("Nhat")).closest("article")!;
+    const scroller = card.closest(".tab-body")!;
+    expect(scroller).not.toBeNull();
+    expect(scroller.contains(screen.getByRole("button", { name: "Làm mới tất cả" }))).toBe(false);
+  });
+
   it("countdown_formats_hh_mm_ss", () => {
     expect(formatCountdown(3_723_000)).toBe("01:02:03");
     expect(formatCountdown(-5)).toBe("00:00:00");

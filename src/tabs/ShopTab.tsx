@@ -16,7 +16,11 @@ import { useT } from "../i18n";
 const readable = (v: ShopView) => v.state === "ok" || v.state === "stale";
 
 /** Tab "Shop" (spec v3): today's 4 skins for every saved account. */
-export default function ShopTab({ onGoAccounts }: { onGoAccounts: (add: boolean) => void }) {
+export default function ShopTab({
+  onGoAccounts,
+}: {
+  onGoAccounts: (add: boolean) => void;
+}) {
   const t = useT();
   const [list, setList] = useState<ShopList | null>(null);
   const [loading, setLoading] = useState<ReadonlySet<string>>(new Set());
@@ -26,8 +30,15 @@ export default function ShopTab({ onGoAccounts }: { onGoAccounts: (add: boolean)
 
   const toError = useCallback(
     (e: unknown): UiError => {
-      if (!isUiError(e)) return { kind: "other", message: errorMessage(e, t("error.generic")), details: "" };
-      return e.kind === "clientRunning" ? { ...e, message: t("shop.clientRunning") } : e;
+      if (!isUiError(e))
+        return {
+          kind: "other",
+          message: errorMessage(e, t("error.generic")),
+          details: "",
+        };
+      return e.kind === "clientRunning"
+        ? { ...e, message: t("shop.clientRunning") }
+        : e;
     },
     [t],
   );
@@ -41,7 +52,13 @@ export default function ShopTab({ onGoAccounts }: { onGoAccounts: (add: boolean)
         setLoading((s) => new Set(s).add(id));
         try {
           const v = await shopRefresh(id);
-          setList((l) => l && { ...l, accounts: l.accounts.map((a) => (a.accountId === id ? v : a)) });
+          setList(
+            (l) =>
+              l && {
+                ...l,
+                accounts: l.accounts.map((a) => (a.accountId === id ? v : a)),
+              },
+          );
           setErrors(({ [id]: _, ...rest }) => rest);
         } catch (e) {
           setErrors((m) => ({ ...m, [id]: toError(e) }));
@@ -68,99 +85,151 @@ export default function ShopTab({ onGoAccounts }: { onGoAccounts: (add: boolean)
     }
     setListError(null);
     setList(l);
-    await refresh(l.accounts.filter((a) => a.state === "stale").map((a) => a.accountId));
+    await refresh(
+      l.accounts.filter((a) => a.state === "stale").map((a) => a.accountId),
+    );
   }, [refresh, toError]);
 
   useEffect(() => {
     load().catch(() => {});
     const un = onAccountsChanged(() => {
-      shopList().then(setList).catch(() => {});
+      shopList()
+        .then(setList)
+        .catch(() => {});
     });
     return () => {
       un.then((f) => f()).catch(() => {});
     };
   }, [load]);
 
-  if (listError && !list) return <ErrorNotice error={listError} />;
-  if (!list) return <p className="muted">{t("shop.loading")}</p>;
+  if (listError && !list)
+    return (
+      <div className="tab-body">
+        <ErrorNotice error={listError} />
+      </div>
+    );
+  if (!list)
+    return (
+      <div className="tab-body">
+        <p className="muted">{t("shop.loading")}</p>
+      </div>
+    );
 
   if (list.accounts.length === 0) {
     return (
-      <div className="panel shop-empty">
-        <p>{t("shop.empty")}</p>
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => onGoAccounts(true)}>
-          {t("acc.add")}
-        </button>
+      <div className="tab-body">
+        <div className="panel shop-empty">
+          <p>{t("shop.empty")}</p>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => onGoAccounts(true)}
+          >
+            {t("acc.add")}
+          </button>
+        </div>
       </div>
     );
   }
 
-  const time = (iso: string) => new Date(iso).toLocaleString(undefined, { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+  const time = (iso: string) =>
+    new Date(iso).toLocaleString(undefined, {
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "2-digit",
+      month: "2-digit",
+    });
 
   return (
-    <div className="shop">
+    <div className="tab-layout shop">
       <div className="shop-head">
         <div>
           <span className="panel-title">{t("shop.reset")}</span>
-          <Countdown target={list.nextReset} onDone={() => load().catch(() => {})} />
+          <Countdown
+            target={list.nextReset}
+            onDone={() => load().catch(() => {})}
+          />
         </div>
         <button
           type="button"
           className="btn btn-quiet btn-sm"
           disabled={loading.size > 0}
-          onClick={() => void refresh(list.accounts.filter(readable).map((a) => a.accountId))}
+          onClick={() =>
+            void refresh(list.accounts.filter(readable).map((a) => a.accountId))
+          }
         >
           {t("shop.refreshAll")}
         </button>
       </div>
-      <p className="muted">{t("shop.note")}</p>
+      <div className="tab-body shop-list">
+        <p className="muted">{t("shop.note")}</p>
+        {list.accounts.map((a) => {
+          const busy = loading.has(a.accountId);
+          return (
+            <article key={a.accountId} className="shop-card" aria-busy={busy}>
+              <header className="shop-card-head">
+                <strong className="shop-label">{a.label}</strong>
+                {a.readAt && (
+                  <span className="muted">
+                    {t("shop.readAt", { time: time(a.readAt) })}
+                  </span>
+                )}
+                {readable(a) && (
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm shop-refresh"
+                    disabled={busy}
+                    onClick={() => void refresh([a.accountId])}
+                  >
+                    {busy ? t("shop.loading") : t("shop.refresh")}
+                  </button>
+                )}
+              </header>
 
-      {list.accounts.map((a) => {
-        const busy = loading.has(a.accountId);
-        return (
-          <article key={a.accountId} className="shop-card" aria-busy={busy}>
-            <header className="shop-card-head">
-              <strong className="shop-label">{a.label}</strong>
-              {a.readAt && <span className="muted">{t("shop.readAt", { time: time(a.readAt) })}</span>}
-              {readable(a) && (
-                <button
-                  type="button"
-                  className="btn btn-quiet btn-sm shop-refresh"
-                  disabled={busy}
-                  onClick={() => void refresh([a.accountId])}
-                >
-                  {busy ? t("shop.loading") : t("shop.refresh")}
-                </button>
+              {errors[a.accountId] && (
+                <ErrorNotice error={errors[a.accountId]} />
               )}
-            </header>
 
-            {errors[a.accountId] && <ErrorNotice error={errors[a.accountId]} />}
+              {(a.state === "never" || a.state === "needsRelogin") && (
+                <div className="shop-msg">
+                  <span className="muted">
+                    {t(a.state === "never" ? "shop.never" : "shop.relogin")}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm"
+                    onClick={() => onGoAccounts(false)}
+                  >
+                    {t("shop.reloginBtn")}
+                  </button>
+                </div>
+              )}
 
-            {(a.state === "never" || a.state === "needsRelogin") && (
-              <div className="shop-msg">
-                <span className="muted">{t(a.state === "never" ? "shop.never" : "shop.relogin")}</span>
-                <button type="button" className="btn btn-quiet btn-sm" onClick={() => onGoAccounts(false)}>
-                  {t("shop.reloginBtn")}
-                </button>
-              </div>
-            )}
-
-            {a.offers.length > 0 && (
-              <ul className={a.state === "stale" ? "skins skins-stale" : "skins"}>
-                {a.offers.map((o, i) => (
-                  <li key={i} className="skin">
-                    <div className="skin-img">{o.icon ? <img src={o.icon} alt="" loading="lazy" /> : null}</div>
-                    <span className="skin-name">{o.name}</span>
-                    <span className="skin-cost">
-                      {o.costVp.toLocaleString()} <small>VP</small>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </article>
-        );
-      })}
+              {a.offers.length > 0 && (
+                <ul
+                  className={
+                    a.state === "stale" ? "skins skins-stale" : "skins"
+                  }
+                >
+                  {a.offers.map((o, i) => (
+                    <li key={i} className="skin">
+                      <div className="skin-img">
+                        {o.icon ? (
+                          <img src={o.icon} alt="" loading="lazy" />
+                        ) : null}
+                      </div>
+                      <span className="skin-name">{o.name}</span>
+                      <span className="skin-cost">
+                        {o.costVp.toLocaleString()} <small>VP</small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </article>
+          );
+        })}
+      </div>
     </div>
   );
 }
