@@ -34,15 +34,18 @@
 }
 
 :root {
-  --font-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
-  --font-text: "Onest Variable", "Onest", system-ui, sans-serif;
-  --font-mono: "Martian Mono", ui-monospace, Consolas, monospace;
+  /* One Google family (Barlow) for VI + EN: every weight ships the Vietnamese subset. */
+  --font-display: "Barlow Semi Condensed", "Barlow", "Segoe UI", sans-serif;
+  --font-text: "Barlow", "Segoe UI", sans-serif;
+  /* Numbers and small labels: same family, fixed-width digits. */
+  --font-mono: "Barlow Semi Condensed", "Barlow", "Segoe UI", sans-serif;
   --cut: 12px;
   --clip: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
   --clip-sm: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
   --edge: 20px;
   --gap: 12px;
   font: 400 14px/1.5 var(--font-text);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
