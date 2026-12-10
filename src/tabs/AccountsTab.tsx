@@ -29,7 +29,8 @@ import ErrorNotice from "../components/ErrorNotice";
 import FirstLoginPanel from "../components/FirstLoginPanel";
 import { useT } from "../i18n";
 
-type Notice = { kind: "ok"; text: string } | { kind: "error"; error: UiError } | null;
+type Notice =
+  { kind: "ok"; text: string } | { kind: "error"; error: UiError } | null;
 type Dialog =
   | { type: "game"; game: string; retry: () => void }
   | { type: "restore"; name: string; force: () => void }
@@ -59,23 +60,42 @@ export default function AccountsTab({
   const [importLabel, setImportLabel] = useState("");
 
   const toError = useCallback(
-    (e: unknown): UiError => (isUiError(e) ? e : { kind: "other", message: errorMessage(e, t("error.generic")), details: "" }),
+    (e: unknown): UiError =>
+      isUiError(e)
+        ? e
+        : {
+            kind: "other",
+            message: errorMessage(e, t("error.generic")),
+            details: "",
+          },
     [t],
   );
 
   const reload = useCallback(() => {
-    listAccounts().then(setAccounts).catch(() => {});
+    listAccounts()
+      .then(setAccounts)
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
     let alive = true;
     const offs: Array<() => void> = [];
     reload();
-    startupInfo().then((s) => alive && setStartup(s)).catch(() => {});
-    getStatus().then((s) => alive && setMySavedAt(s?.mySavedAt ?? null)).catch(() => {});
-    onAccountsChanged(reload).then((u) => (alive ? offs.push(u) : u())).catch(() => {});
+    startupInfo()
+      .then((s) => alive && setStartup(s))
+      .catch(() => {});
+    getStatus()
+      .then((s) => alive && setMySavedAt(s?.mySavedAt ?? null))
+      .catch(() => {});
+    onAccountsChanged(reload)
+      .then((u) => (alive ? offs.push(u) : u()))
+      .catch(() => {});
     onApplyResult((r) => {
-      if (r.ok) setNotice({ kind: "ok", text: t("settings.applyOk", { name: r.name ?? "" }) });
+      if (r.ok)
+        setNotice({
+          kind: "ok",
+          text: t("settings.applyOk", { name: r.name ?? "" }),
+        });
       else if (r.error) setNotice({ kind: "error", error: r.error });
     })
       .then((u) => (alive ? offs.push(u) : u()))
@@ -87,7 +107,11 @@ export default function AccountsTab({
   }, [reload, t]);
 
   /** Runs a Riot-touching action; game-running and restore-failed become dialogs. */
-  async function guarded(action: () => Promise<unknown>, ok: string, onRestoreFailed?: () => void) {
+  async function guarded(
+    action: () => Promise<unknown>,
+    ok: string,
+    onRestoreFailed?: () => void,
+  ) {
     setBusy(true);
     setNotice(null);
     try {
@@ -96,9 +120,17 @@ export default function AccountsTab({
     } catch (e) {
       const err = toError(e);
       if (err.kind === "gameRunning") {
-        setDialog({ type: "game", game: err.message, retry: () => void guarded(action, ok, onRestoreFailed) });
+        setDialog({
+          type: "game",
+          game: err.message,
+          retry: () => void guarded(action, ok, onRestoreFailed),
+        });
       } else if (err.kind === "restoreFailed" && onRestoreFailed) {
-        setDialog({ type: "restore", name: err.message, force: onRestoreFailed });
+        setDialog({
+          type: "restore",
+          name: err.message,
+          force: onRestoreFailed,
+        });
       } else {
         setNotice({ kind: "error", error: err });
       }
@@ -109,7 +141,11 @@ export default function AccountsTab({
   }
 
   function login(a: AccountView, force = false) {
-    void guarded(() => switchAccount(a.id, force), t("acc.switched", { label: a.label }), () => login(a, true));
+    void guarded(
+      () => switchAccount(a.id, force),
+      t("acc.switched", { label: a.label }),
+      () => login(a, true),
+    );
   }
 
   async function simple(action: () => Promise<unknown>) {
@@ -125,106 +161,151 @@ export default function AccountsTab({
   function copy(a: AccountView, field: "username" | "password") {
     void simple(async () => {
       await copySecret(a.id, field);
-      setNotice({ kind: "ok", text: field === "password" ? t("acc.copiedPass") : t("acc.copied") });
+      setNotice({
+        kind: "ok",
+        text: field === "password" ? t("acc.copiedPass") : t("acc.copied"),
+      });
     });
   }
 
   const active = accounts.find((a) => a.isActive);
-  const showImport = startup?.hasLiveSession && startup.accountsEmpty && accounts.length === 0;
-  const setAfter = (afterLogin: AfterLogin) => onConfig({ ...config, afterLogin });
+  const showImport =
+    startup?.hasLiveSession && startup.accountsEmpty && accounts.length === 0;
+  const setAfter = (afterLogin: AfterLogin) =>
+    onConfig({ ...config, afterLogin });
 
   return (
-    <div className="tab-layout">
+    <div className="tab-split">
       <div className="tab-body">
-      {startup?.unreadable && <p className="notice notice-error">{t("acc.unreadable")}</p>}
+        {startup?.unreadable && (
+          <p className="notice notice-error">{t("acc.unreadable")}</p>
+        )}
 
-      {showImport && (
-        <form
-          className="panel"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!importLabel.trim() || busy) return;
-            setBusy(true);
-            void simple(() => importCurrent(importLabel.trim()).then(() => setStartup({ ...startup!, accountsEmpty: false }))).finally(() =>
-              setBusy(false),
-            );
-          }}
-        >
-          <p>{t("import.ask")}</p>
-          <label className="field">
-            <span>{t("form.label")}</span>
-            <input value={importLabel} onChange={(e) => setImportLabel(e.target.value)} />
-          </label>
-          <div className="dialog-actions">
-            <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
-              {t("form.save")}
-            </button>
-          </div>
-        </form>
-      )}
+        {showImport && (
+          <form
+            className="panel"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!importLabel.trim() || busy) return;
+              setBusy(true);
+              void simple(() =>
+                importCurrent(importLabel.trim()).then(() =>
+                  setStartup({ ...startup!, accountsEmpty: false }),
+                ),
+              ).finally(() => setBusy(false));
+            }}
+          >
+            <p>{t("import.ask")}</p>
+            <label className="field">
+              <span>{t("form.label")}</span>
+              <input
+                value={importLabel}
+                onChange={(e) => setImportLabel(e.target.value)}
+              />
+            </label>
+            <div className="dialog-actions">
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={busy}
+              >
+                {t("form.save")}
+              </button>
+            </div>
+          </form>
+        )}
 
-      {active && active.session !== "ready" && <FirstLoginPanel account={active} onCopy={(f) => copy(active, f)} />}
+        {active && active.session !== "ready" && (
+          <FirstLoginPanel account={active} onCopy={(f) => copy(active, f)} />
+        )}
 
-      {form ? (
-        <AccountForm
-          initial={form.mode === "edit" ? { label: form.a.label, username: form.a.username } : undefined}
-          hint={form.mode === "add" ? t("form.addHint") : undefined}
-          onCancel={() => setForm(null)}
-          onSave={(label, username, password) => {
-            const f = form;
-            setForm(null);
-            if (f.mode === "add") void guarded(() => addAccount(label, username, password), t("acc.switched", { label }));
-            else void simple(() => updateAccount(f.a.id, label, username, password));
-          }}
-        />
-      ) : (
-        <div className="list-head">
-          <button type="button" className="btn btn-quiet btn-sm" disabled={busy} onClick={() => setForm({ mode: "add" })}>
-            {t("acc.add")}
-          </button>
-          {active?.session === "ready" && (
-            <button type="button" className="link-btn" onClick={() => void simple(() => markNeedsRelogin(active.id))}>
-              {t("acc.reloginAsk")}
-            </button>
-          )}
-        </div>
-      )}
+        {form ? (
+          <AccountForm
+            initial={
+              form.mode === "edit"
+                ? { label: form.a.label, username: form.a.username }
+                : undefined
+            }
+            hint={form.mode === "add" ? t("form.addHint") : undefined}
+            onCancel={() => setForm(null)}
+            onSave={(label, username, password) => {
+              const f = form;
+              setForm(null);
+              if (f.mode === "add")
+                void guarded(
+                  () => addAccount(label, username, password),
+                  t("acc.switched", { label }),
+                );
+              else
+                void simple(() =>
+                  updateAccount(f.a.id, label, username, password),
+                );
+            }}
+          />
+        ) : (
+          active?.session === "ready" && (
+            <div className="list-head">
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => void simple(() => markNeedsRelogin(active.id))}
+              >
+                {t("acc.reloginAsk")}
+              </button>
+            </div>
+          )
+        )}
 
-      {notice?.kind === "ok" && (
-        <p className="notice notice-ok" role="status">
-          {notice.text}
-        </p>
-      )}
-      {notice?.kind === "error" && <ErrorNotice error={notice.error} />}
+        {notice?.kind === "ok" && (
+          <p className="notice notice-ok" role="status">
+            {notice.text}
+          </p>
+        )}
+        {notice?.kind === "error" && <ErrorNotice error={notice.error} />}
 
-      {accounts.length === 0 && !showImport ? (
-        <p className="muted">{t("acc.empty")}</p>
-      ) : (
-        <ul className="acc-list">
-          {accounts.map((a) => (
-            <AccountRow
-              key={a.id}
-              a={a}
-              busy={busy}
-              onLogin={() => login(a)}
-              onEdit={() => setForm({ mode: "edit", a })}
-              onDelete={() => setDialog({ type: "delete", a })}
-              onToggleMain={() => void simple(() => setMain(a.id, !a.isMain))}
-              onCopy={(f) => copy(a, f)}
-            />
-          ))}
-        </ul>
-      )}
-
+        {accounts.length === 0 && !showImport ? (
+          <p className="muted">{t("acc.empty")}</p>
+        ) : (
+          <ul className="acc-list">
+            {accounts.map((a) => (
+              <AccountRow
+                key={a.id}
+                a={a}
+                busy={busy}
+                onLogin={() => login(a)}
+                onEdit={() => setForm({ mode: "edit", a })}
+                onDelete={() => setDialog({ type: "delete", a })}
+                onToggleMain={() => void simple(() => setMain(a.id, !a.isMain))}
+                onCopy={(f) => copy(a, f)}
+              />
+            ))}
+          </ul>
+        )}
       </div>
 
-      <footer className="tab-foot">
+      <aside className="tab-side">
+        <button
+          type="button"
+          className="btn btn-primary btn-sm side-add"
+          disabled={busy || form !== null}
+          onClick={() => setForm({ mode: "add" })}
+        >
+          {t("acc.add")}
+        </button>
         <fieldset className="after">
           <legend>{t("after.title")}</legend>
           <div className="after-opts">
             {(["none", "valorant", "league"] as const).map((k) => (
-              <label key={k} className={config.afterLogin === k ? "opt on" : "opt"}>
-                <input type="radio" name="after-login" checked={config.afterLogin === k} onChange={() => setAfter(k)} />
+              <label
+                key={k}
+                className={config.afterLogin === k ? "opt on" : "opt"}
+              >
+                <input
+                  type="radio"
+                  name="after-login"
+                  checked={config.afterLogin === k}
+                  onChange={() => setAfter(k)}
+                />
                 <span>{t(`after.${k}`)}</span>
               </label>
             ))}
@@ -234,7 +315,9 @@ export default function AccountsTab({
               <input
                 type="checkbox"
                 checked={config.applySettings}
-                onChange={(e) => onConfig({ ...config, applySettings: e.target.checked })}
+                onChange={(e) =>
+                  onConfig({ ...config, applySettings: e.target.checked })
+                }
               />
               <span>{t("after.apply")}</span>
             </label>
@@ -242,11 +325,16 @@ export default function AccountsTab({
         </fieldset>
         <div className="foot">
           <p className="muted">{t("acc.signOutNote")}</p>
-          <button type="button" className="btn btn-quiet btn-sm" disabled={busy} onClick={() => void guarded(logoutRiot, t("acc.loggedOut"))}>
+          <button
+            type="button"
+            className="btn btn-quiet btn-sm"
+            disabled={busy}
+            onClick={() => void guarded(logoutRiot, t("acc.loggedOut"))}
+          >
             {t("acc.logout")}
           </button>
         </div>
-      </footer>
+      </aside>
 
       {dialog?.type === "game" && (
         <ConfirmDialog

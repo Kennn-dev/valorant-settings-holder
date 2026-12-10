@@ -14,11 +14,11 @@
       {
         "label": "main",
         "title": "Bình Dân Manager",
-        "width": 440,
-        "height": 640,
+        "width": 1040,
+        "height": 660,
         "resizable": true,
-        "minWidth": 400,
-        "minHeight": 520,
+        "minWidth": 820,
+        "minHeight": 560,
         "decorations": false,
         "shadow": true
       }

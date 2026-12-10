@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { applySettings, errorMessage, getStatus, onStatus, restoreSettings, saveMine, type Status } from "../api";
+import {
+  applySettings,
+  errorMessage,
+  getStatus,
+  onStatus,
+  restoreSettings,
+  saveMine,
+  type Status,
+} from "../api";
 import { useT } from "../i18n";
 
 type Notice = { kind: "ok" | "error"; text: string } | null;
@@ -20,7 +28,9 @@ export default function SettingsTab() {
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let alive = true;
-    getStatus().then((s) => alive && setStatus(s)).catch(() => {});
+    getStatus()
+      .then((s) => alive && setStatus(s))
+      .catch(() => {});
     onStatus((s) => setStatus(s))
       .then((u) => (alive ? (unlisten = u) : u()))
       .catch(() => {});
@@ -30,7 +40,10 @@ export default function SettingsTab() {
     };
   }, []);
 
-  async function run(action: () => Promise<string>, done: (result: string) => string) {
+  async function run(
+    action: () => Promise<string>,
+    done: (result: string) => string,
+  ) {
     setBusy(true);
     setNotice(null);
     try {
@@ -40,7 +53,9 @@ export default function SettingsTab() {
       setNotice({ kind: "error", text: errorMessage(e, t("error.generic")) });
     } finally {
       setBusy(false);
-      getStatus().then(setStatus).catch(() => {});
+      getStatus()
+        .then(setStatus)
+        .catch(() => {});
     }
   }
 
@@ -49,67 +64,91 @@ export default function SettingsTab() {
 
   return (
     <div className="tab-body">
-      <section className="panel" aria-labelledby="mine-h">
-        <div className="panel-row">
-          <h2 id="mine-h" className="panel-title">{t("settings.mine")}</h2>
-          <span className="meta">
-            {s?.mySavedAt ? t("settings.savedAt", { time: formatSavedAt(s.mySavedAt) }) : t("settings.notSaved")}
-          </span>
-        </div>
-        <button
-          type="button"
-          className="btn btn-quiet"
-          disabled={busy || !s?.canSave}
-          onClick={() => run(saveMine, (at) => t("settings.savedOk", { time: formatSavedAt(at) }))}
-        >
-          {t("settings.save")}
-        </button>
-      </section>
-
-      <section className="panel" aria-labelledby="acc-h">
-        <div className="panel-row">
-          <h2 id="acc-h" className="panel-title">{t("settings.current")}</h2>
-          <span className={`chip ${api ? (s?.gameRunning ? "chip-live" : "") : "chip-off"}`}>
-            {api ? (s?.gameRunning ? t("settings.gameRunning") : t("settings.gameClosed")) : t("settings.offline")}
-          </span>
-        </div>
-        <p className="account">
-          {api ? (
-            <>
-              {s?.account}
-              {s?.isMyAccount && <span className="tag">{t("settings.yours")}</span>}
-            </>
-          ) : (
-            <span className="muted">{t("settings.openValorant")}</span>
-          )}
-        </p>
-        <div className="actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={busy || !s?.canApply}
-            onClick={() =>
-              run(
-                applySettings,
-                (name) => t("settings.applyOk", { name }),
-              )
-            }
-          >
-            {t("settings.apply")}
-          </button>
+      <div className="settings-grid">
+        <section className="panel" aria-labelledby="mine-h">
+          <div className="panel-row">
+            <h2 id="mine-h" className="panel-title">
+              {t("settings.mine")}
+            </h2>
+            <span className="meta">
+              {s?.mySavedAt
+                ? t("settings.savedAt", { time: formatSavedAt(s.mySavedAt) })
+                : t("settings.notSaved")}
+            </span>
+          </div>
           <button
             type="button"
             className="btn btn-quiet"
-            disabled={busy || !s?.canRestore}
-            onClick={() => run(restoreSettings, (name) => t("settings.restoreOk", { name }))}
+            disabled={busy || !s?.canSave}
+            onClick={() =>
+              run(saveMine, (at) =>
+                t("settings.savedOk", { time: formatSavedAt(at) }),
+              )
+            }
           >
-            {t("settings.restore")}
+            {t("settings.save")}
           </button>
-        </div>
-      </section>
+        </section>
+
+        <section className="panel" aria-labelledby="acc-h">
+          <div className="panel-row">
+            <h2 id="acc-h" className="panel-title">
+              {t("settings.current")}
+            </h2>
+            <span
+              className={`chip ${api ? (s?.gameRunning ? "chip-live" : "") : "chip-off"}`}
+            >
+              {api
+                ? s?.gameRunning
+                  ? t("settings.gameRunning")
+                  : t("settings.gameClosed")
+                : t("settings.offline")}
+            </span>
+          </div>
+          <p className="account">
+            {api ? (
+              <>
+                {s?.account}
+                {s?.isMyAccount && (
+                  <span className="tag">{t("settings.yours")}</span>
+                )}
+              </>
+            ) : (
+              <span className="muted">{t("settings.openValorant")}</span>
+            )}
+          </p>
+          <div className="actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy || !s?.canApply}
+              onClick={() =>
+                run(applySettings, (name) => t("settings.applyOk", { name }))
+              }
+            >
+              {t("settings.apply")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              disabled={busy || !s?.canRestore}
+              onClick={() =>
+                run(restoreSettings, (name) =>
+                  t("settings.restoreOk", { name }),
+                )
+              }
+            >
+              {t("settings.restore")}
+            </button>
+          </div>
+        </section>
+      </div>
 
       {notice && (
-        <p className={`notice notice-${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}>
+        <p
+          className={`notice notice-${notice.kind}`}
+          role={notice.kind === "error" ? "alert" : "status"}
+        >
           {notice.text}
         </p>
       )}
