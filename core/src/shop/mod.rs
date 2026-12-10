@@ -4,3 +4,4 @@ pub mod cache;
 pub mod catalog;
 pub mod api;
 pub mod reader;
+pub mod view;

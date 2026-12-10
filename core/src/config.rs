@@ -27,6 +27,16 @@ pub enum AfterLogin {
     League,
 }
 
+/// Tab shown when the app opens (the last one used).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Tab {
+    #[default]
+    Shop,
+    Accounts,
+    Settings,
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppConfig {
@@ -34,6 +44,7 @@ pub struct AppConfig {
     pub lang: Lang,
     pub after_login: AfterLogin,
     pub apply_settings: bool,
+    pub last_tab: Tab,
 }
 
 /// Missing or unreadable file → defaults.
@@ -70,6 +81,16 @@ mod tests {
     }
 
     #[test]
+    fn old_config_defaults_last_tab_to_shop() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("config.json");
+        std::fs::write(&p, r#"{"theme":"light","lang":"en","afterLogin":"none","applySettings":false}"#).unwrap();
+        let c = load_config(&p);
+        assert_eq!(c.theme, Theme::Light);
+        assert_eq!(c.last_tab, Tab::Shop);
+    }
+
+    #[test]
     fn config_corrupt_falls_back_to_default() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("config.json");
@@ -81,7 +102,7 @@ mod tests {
     fn config_roundtrip() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("config.json");
-        let c = AppConfig { theme: Theme::Light, lang: Lang::En, after_login: AfterLogin::Valorant, apply_settings: true };
+        let c = AppConfig { theme: Theme::Light, lang: Lang::En, after_login: AfterLogin::Valorant, apply_settings: true, last_tab: Tab::Settings };
         save_config(&p, &c).unwrap();
         assert_eq!(load_config(&p), c);
         let raw = std::fs::read_to_string(&p).unwrap();

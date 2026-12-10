@@ -14,6 +14,8 @@ pub struct AppPaths {
     pub config: PathBuf,
     pub accounts: PathBuf,
     pub logs_dir: PathBuf,
+    pub shop_cache: PathBuf,
+    pub skin_catalog: PathBuf,
 }
 
 impl AppPaths {
@@ -25,6 +27,8 @@ impl AppPaths {
             config: root.join("config.json"),
             accounts: root.join("accounts.dat"),
             logs_dir: root.join("logs"),
+            shop_cache: root.join("shop-cache.json"),
+            skin_catalog: root.join("skin-catalog.json"),
         }
     }
 

@@ -10,6 +10,7 @@ use carrier_core::paths::{AppPaths, DATA_DIR_NAME, V1_DATA_DIR_NAME};
 use carrier_core::probe::SysProbe;
 use carrier_core::riot::client::HttpRiotApi;
 use carrier_core::riot_client::WindowsRiotClient;
+use carrier_core::shop::api::HttpShopApi;
 use carrier_core::store::Store;
 use carrier_core::switcher::Switcher;
 use carrier_core::vault::DpapiVault;
@@ -25,6 +26,9 @@ pub struct AppState {
     pub config: Mutex<AppConfig>,
     pub paths: AppPaths,
     pub log: RotatingLog,
+    pub shop_api: HttpShopApi,
+    /// Serializes `shop-cache.json` read-modify-write.
+    pub shop_cache: Mutex<()>,
 }
 
 pub type Shared = Arc<AppState>;
@@ -60,6 +64,8 @@ pub fn build() -> Shared {
         switcher: Mutex::new(switcher),
         config: Mutex::new(load_config(&paths.config)),
         log: RotatingLog::new(paths.logs_dir.clone()),
+        shop_api: HttpShopApi,
+        shop_cache: Mutex::new(()),
         paths,
     })
 }

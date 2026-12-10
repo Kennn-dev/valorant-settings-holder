@@ -1,6 +1,7 @@
 mod app_state;
 mod commands;
 mod errors;
+mod shop_commands;
 mod updates;
 
 use app_state::Shared;
@@ -146,6 +147,8 @@ pub fn run() {
             commands::logout_riot,
             commands::get_config,
             commands::set_config,
+            shop_commands::shop_list,
+            shop_commands::shop_refresh,
             updates::check_update,
             updates::install_update
         ])

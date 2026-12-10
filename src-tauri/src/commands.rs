@@ -24,12 +24,21 @@ fn game_name(g: Game) -> &'static str {
 
 /// Runs a blocking closure off the UI thread. A thread-join failure becomes a
 /// generic `UiError`; the closure owns its own error shape.
-async fn spawn<T: Send + 'static>(
+pub(crate) async fn spawn<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, UiError> + Send + 'static,
 ) -> Result<T, UiError> {
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|e| UiError { kind: "other".into(), message: e.to_string(), details: e.to_string() })?
+}
+
+/// "unreadableAccounts" when accounts.dat cannot be opened, else "other".
+pub(crate) fn error_kind(e: &anyhow::Error) -> &'static str {
+    if e.downcast_ref::<StoreError>().is_some_and(|s| matches!(s, StoreError::Unreadable(_))) {
+        "unreadableAccounts"
+    } else {
+        "other"
+    }
 }
 
 /// Runs `f` against the app state; an `anyhow` error becomes `UiError` of kind
@@ -41,14 +50,7 @@ async fn run<T: Send + 'static>(
 ) -> Result<T, UiError> {
     let state = state.clone();
     spawn(move || {
-        f(&state).map_err(|e| {
-            let kind = if e.downcast_ref::<StoreError>().is_some_and(|s| matches!(s, StoreError::Unreadable(_))) {
-                "unreadableAccounts"
-            } else {
-                "other"
-            };
-            ui_error(&state, step, kind, &e)
-        })
+        f(&state).map_err(|e| ui_error(&state, step, error_kind(&e), &e))
     })
     .await
 }
