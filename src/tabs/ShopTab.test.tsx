@@ -121,6 +121,8 @@ describe("ShopTab", () => {
     const tile = (await screen.findByText("Prime Vandal")).closest("li")!;
     expect(tile.style.getPropertyValue("--tier")).toBe("#d1548d");
     expect(within(tile).getByRole("img", { name: "Premium" })).toHaveAttribute("src", "p.png");
+    expect(within(tile).getByRole("img", { name: "VP" })).toBeInTheDocument();
+    expect(tile.querySelector(".skin-watermark")).toHaveAttribute("src", "p.png");
     const plain = screen.getByText("Reaver Knife").closest("li")!;
     expect(plain.style.getPropertyValue("--tier")).toBe("");
   });

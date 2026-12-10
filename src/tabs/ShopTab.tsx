@@ -17,6 +17,7 @@ import {
 } from "../api";
 import Countdown from "../components/Countdown";
 import ErrorNotice from "../components/ErrorNotice";
+import { IconVP } from "../components/icons";
 import { useT } from "../i18n";
 
 const readable = (v: ShopView) => v.state === "ok" || v.state === "stale";
@@ -229,21 +230,33 @@ export default function ShopTab({
                     >
                       {o.tier?.icon && (
                         <img
-                          className="skin-tier"
+                          className="skin-watermark"
                           src={o.tier.icon}
-                          alt={o.tier.name}
-                          title={o.tier.name}
+                          alt=""
+                          aria-hidden="true"
                         />
                       )}
+                      <div className="skin-top">
+                        <span className="skin-cost">
+                          <IconVP />
+                          {o.costVp.toLocaleString()}
+                        </span>
+                        {o.tier?.icon && (
+                          <span className="skin-tier">
+                            <img
+                              src={o.tier.icon}
+                              alt={o.tier.name}
+                              title={o.tier.name}
+                            />
+                          </span>
+                        )}
+                      </div>
                       <div className="skin-img">
                         {o.icon ? (
                           <img src={o.icon} alt="" loading="lazy" />
                         ) : null}
                       </div>
                       <span className="skin-name">{o.name}</span>
-                      <span className="skin-cost">
-                        {o.costVp.toLocaleString()} <small>VP</small>
-                      </span>
                     </li>
                   ))}
                 </ul>
