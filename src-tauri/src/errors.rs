@@ -7,7 +7,7 @@ use serde::Serialize;
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct UiError {
-    /// "gameRunning" | "restoreFailed" | "unreadableAccounts" | "other"
+    /// "gameRunning" | "restoreFailed" | "unreadableAccounts" | "clientRunning" | "other"
     pub kind: String,
     pub message: String,
     pub details: String,

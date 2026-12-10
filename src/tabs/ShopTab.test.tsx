@@ -91,6 +91,20 @@ describe("ShopTab", () => {
     expect(api.shopRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it("list_failure_shows_error_not_endless_loading", async () => {
+    api.shopList.mockRejectedValue({ kind: "unreadableAccounts", message: "không mở được", details: "" });
+    renderTab();
+    expect(await screen.findByText("không mở được")).toBeInTheDocument();
+    expect(screen.queryByText("Đang đọc shop…")).toBeNull();
+  });
+
+  it("active_account_with_riot_open_asks_to_close_it", async () => {
+    api.shopList.mockResolvedValue({ nextReset, accounts: [view({ state: "stale" })] });
+    api.shopRefresh.mockRejectedValue({ kind: "clientRunning", message: "", details: "" });
+    renderTab();
+    expect(await screen.findByText("Đang mở Riot Client — tắt Riot Client rồi bấm Làm mới để xem shop mới của acc này.")).toBeInTheDocument();
+  });
+
   it("countdown_formats_hh_mm_ss", () => {
     expect(formatCountdown(3_723_000)).toBe("01:02:03");
     expect(formatCountdown(-5)).toBe("00:00:00");

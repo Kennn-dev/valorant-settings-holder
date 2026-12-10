@@ -14,6 +14,10 @@ pub enum ShopError {
     NoSession,
     #[error("session rejected")]
     SessionRejected,
+    /// Active account while Riot Client runs: it holds the session in memory,
+    /// so reading would sign it out.
+    #[error("riot client running")]
+    ClientRunning,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -119,6 +123,28 @@ mod tests {
         read_shop(&r.sw, &api, &r.a).unwrap();
         assert_eq!(saved(&r, &r.a).as_deref(), Some("R-NEW"));
         assert_eq!(r.client.0.borrow().live.as_deref().and_then(refresh_of).as_deref(), Some("R-NEW"));
+    }
+
+    #[test]
+    fn active_skipped_while_riot_client_runs() {
+        let r = rig();
+        r.client.0.borrow_mut().client_running = true;
+        let api = FakeShopApi::new(ShopScript::Ok(offers(), "R-NEW".into()));
+        assert!(matches!(read_shop(&r.sw, &api, &r.a), Err(ShopError::ClientRunning)));
+        assert!(api.calls.borrow().is_empty());
+        // other accounts still readable
+        assert!(read_shop(&r.sw, &api, &r.b).is_ok());
+    }
+
+    #[test]
+    fn riot_file_write_failure_keeps_new_session_and_clears_active() {
+        let r = rig();
+        r.client.0.borrow_mut().fail_write = true;
+        let api = FakeShopApi::new(ShopScript::Ok(offers(), "R-NEW".into()));
+        assert!(read_shop(&r.sw, &api, &r.a).is_ok());
+        let f = r.sw.store().load().unwrap();
+        assert_eq!(f.get(&r.a).unwrap().session.as_deref().and_then(refresh_of).as_deref(), Some("R-NEW"));
+        assert_eq!(f.active_id, None, "Riot's file is behind: no later save-back may overwrite R-NEW");
     }
 
     #[test]

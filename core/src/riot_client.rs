@@ -31,6 +31,8 @@ impl Game {
 
 pub trait RiotClientControl {
     fn running_game(&self) -> Option<Game>;
+    /// Any Riot Client process is running.
+    fn client_running(&self) -> bool;
     fn client_path(&self) -> anyhow::Result<PathBuf>;
     fn stop_client(&self) -> anyhow::Result<()>;
     fn start_client(&self, launch: Option<Game>) -> anyhow::Result<()>;
@@ -72,6 +74,10 @@ impl WindowsRiotClient {
 }
 
 impl RiotClientControl for WindowsRiotClient {
+    fn client_running(&self) -> bool {
+        Self::riot_running()
+    }
+
     fn running_game(&self) -> Option<Game> {
         process_names().iter().find_map(|n| {
             let n = stem(n);

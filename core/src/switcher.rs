@@ -169,6 +169,9 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
         let mut file = self.load()?;
         let is_active = file.active_id.as_deref() == Some(id);
         if is_active {
+            if self.client.client_running() || self.client.running_game().is_some() {
+                return Err(ShopError::ClientRunning);
+            }
             self.save_back(&mut file)?;
         }
         let acc = file.get(id).ok_or_else(|| anyhow!("Không tìm thấy acc"))?;
@@ -192,13 +195,19 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
                 changed = true;
             }
         }
-        if changed {
-            self.store.save(&file)?;
-        }
         if is_active {
             if let Some(new) = &rotated.new_session {
-                self.client.write_session(new)?;
+                // Riot's file must match the vault, or the next save-back would
+                // copy the dead old session over the new one. If it can't be
+                // written, forget which account is "in" Riot Client: the next
+                // switch to this account writes the vault's session.
+                if self.client.write_session(new).is_err() {
+                    file.active_id = None;
+                }
             }
+        }
+        if changed {
+            self.store.save(&file)?;
         }
         rotated.result
     }

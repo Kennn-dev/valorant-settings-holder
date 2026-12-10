@@ -29,6 +29,8 @@ pub struct AppState {
     pub shop_api: HttpShopApi,
     /// Serializes `shop-cache.json` read-modify-write.
     pub shop_cache: Mutex<()>,
+    /// A catalogue refetch for unknown skins was already tried this run.
+    pub catalog_tried: Mutex<bool>,
 }
 
 pub type Shared = Arc<AppState>;
@@ -66,6 +68,7 @@ pub fn build() -> Shared {
         log: RotatingLog::new(paths.logs_dir.clone()),
         shop_api: HttpShopApi,
         shop_cache: Mutex::new(()),
+        catalog_tried: Mutex::new(false),
         paths,
     })
 }

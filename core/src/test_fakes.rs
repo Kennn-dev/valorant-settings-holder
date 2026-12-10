@@ -134,6 +134,7 @@ pub struct ClientState {
     pub no_install: bool,
     pub fail_write: bool,
     pub fail_stop: bool,
+    pub client_running: bool,
 }
 #[derive(Clone, Default)]
 pub struct FakeClient(pub Rc<RefCell<ClientState>>);
@@ -146,6 +147,9 @@ impl crate::riot_client::RiotClientControl for FakeClient {
             anyhow::bail!("Không tìm thấy Riot Client");
         }
         Ok("C:/Riot/RiotClientServices.exe".into())
+    }
+    fn client_running(&self) -> bool {
+        self.0.borrow().client_running
     }
     fn stop_client(&self) -> anyhow::Result<()> {
         if self.0.borrow().fail_stop {

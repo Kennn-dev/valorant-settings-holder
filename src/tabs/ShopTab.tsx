@@ -21,10 +21,14 @@ export default function ShopTab({ onGoAccounts }: { onGoAccounts: (add: boolean)
   const [list, setList] = useState<ShopList | null>(null);
   const [loading, setLoading] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, UiError>>({});
+  const [listError, setListError] = useState<UiError | null>(null);
   const inflight = useRef(new Set<string>());
 
   const toError = useCallback(
-    (e: unknown): UiError => (isUiError(e) ? e : { kind: "other", message: errorMessage(e, t("error.generic")), details: "" }),
+    (e: unknown): UiError => {
+      if (!isUiError(e)) return { kind: "other", message: errorMessage(e, t("error.generic")), details: "" };
+      return e.kind === "clientRunning" ? { ...e, message: t("shop.clientRunning") } : e;
+    },
     [t],
   );
 
@@ -55,10 +59,17 @@ export default function ShopTab({ onGoAccounts }: { onGoAccounts: (add: boolean)
   );
 
   const load = useCallback(async () => {
-    const l = await shopList();
+    let l: ShopList;
+    try {
+      l = await shopList();
+    } catch (e) {
+      setListError(toError(e));
+      return;
+    }
+    setListError(null);
     setList(l);
     await refresh(l.accounts.filter((a) => a.state === "stale").map((a) => a.accountId));
-  }, [refresh]);
+  }, [refresh, toError]);
 
   useEffect(() => {
     load().catch(() => {});
@@ -70,6 +81,7 @@ export default function ShopTab({ onGoAccounts }: { onGoAccounts: (add: boolean)
     };
   }, [load]);
 
+  if (listError && !list) return <ErrorNotice error={listError} />;
   if (!list) return <p className="muted">{t("shop.loading")}</p>;
 
   if (list.accounts.length === 0) {

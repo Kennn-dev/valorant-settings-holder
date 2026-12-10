@@ -36,6 +36,11 @@ impl ShopCache {
             .unwrap_or_default()
     }
 
+    /// Forget accounts that no longer exist.
+    pub fn retain_accounts(&mut self, ids: &[String]) {
+        self.by_account.retain(|k, _| ids.contains(k));
+    }
+
     pub fn save(&self, path: &Path) -> anyhow::Result<()> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
@@ -96,6 +101,16 @@ mod tests {
         std::fs::write(&p, "{nope").unwrap();
         assert_eq!(ShopCache::load(&p), ShopCache::default());
         assert_eq!(ShopCache::load(&d.path().join("missing.json")), ShopCache::default());
+    }
+
+    #[test]
+    fn retain_drops_deleted_accounts() {
+        let mut c = ShopCache::default();
+        for id in ["a", "b"] {
+            c.by_account.insert(id.into(), CachedShop { offers: vec![], read_at: t("2026-12-10T01:00:00Z") });
+        }
+        c.retain_accounts(&["b".to_string()]);
+        assert_eq!(c.by_account.keys().collect::<Vec<_>>(), vec!["b"]);
     }
 
     #[test]

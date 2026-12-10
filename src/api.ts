@@ -36,7 +36,7 @@ export type AccountView = {
 
 /** Every command rejects with this shape (or a plain string from older paths). */
 export type UiError = {
-  kind: "gameRunning" | "restoreFailed" | "unreadableAccounts" | "other";
+  kind: "gameRunning" | "restoreFailed" | "unreadableAccounts" | "clientRunning" | "other";
   message: string;
   details: string;
 };

@@ -83,5 +83,6 @@
   "shop.relogin": "Phiên đã hết hạn — đăng nhập lại để xem shop.",
   "shop.reloginBtn": "Đăng nhập lại",
   "shop.empty": "Chưa có acc nào. Thêm acc và đăng nhập một lần để xem shop mỗi ngày.",
-  "shop.note": "Dùng phiên đã lưu của từng acc, không cần mở game."
+  "shop.note": "Dùng phiên đã lưu của từng acc, không cần mở game.",
+  "shop.clientRunning": "Đang mở Riot Client — tắt Riot Client rồi bấm Làm mới để xem shop mới của acc này."
 }

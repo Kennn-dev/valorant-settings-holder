@@ -92,11 +92,30 @@ pub fn subject_of_jwt(jwt: &str) -> anyhow::Result<String> {
 /// Real network implementation (VNG shard `ap`).
 pub struct HttpShopApi;
 
-#[derive(Deserialize)]
-struct TokenResp {
-    access_token: String,
-    id_token: String,
-    refresh_token: String,
+pub struct TokenParts {
+    pub refresh: String,
+    pub access: Option<String>,
+    pub id: Option<String>,
+}
+
+/// The new refresh token is what matters most: once Riot issued it the old
+/// one is dead, so the other fields are optional here.
+pub fn token_parts(body: &str) -> anyhow::Result<TokenParts> {
+    let v: serde_json::Value = serde_json::from_str(body).map_err(|_| anyhow!("auth format"))?;
+    let get = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+    let refresh = get("refresh_token").ok_or_else(|| anyhow!("auth format"))?;
+    Ok(TokenParts { refresh, access: get("access_token"), id: get("id_token") })
+}
+
+/// Riot refused the saved session (vs. a block, outage or format change,
+/// which must not flag the account).
+pub fn is_rejection(status: u16, body: &str) -> bool {
+    status == 401
+        || (status == 400
+            && serde_json::from_str::<serde_json::Value>(body)
+                .ok()
+                .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(|e| e == "invalid_grant"))
+                .unwrap_or(false))
 }
 
 #[derive(Deserialize)]
@@ -120,17 +139,23 @@ impl ShopApi for HttpShopApi {
             "auth",
         )?;
         let code = resp.status().as_u16();
-        if matches!(code, 400 | 401 | 403) {
-            return Err(ShopApiError::SessionRejected);
+        let body = resp.text().map_err(|_| anyhow!("auth read"))?;
+        if !(200..300).contains(&code) {
+            if is_rejection(code, &body) {
+                return Err(ShopApiError::SessionRejected);
+            }
+            return Err(anyhow!("auth: HTTP {code}").into());
         }
-        let tok: TokenResp = step(step(resp.error_for_status(), "auth")?.json(), "auth")?;
+        let tok = token_parts(&body)?;
         // From here on the old session is spent: always hand back the new one.
-        let new_refresh = tok.refresh_token;
+        let new_refresh = tok.refresh;
         let offers = (|| -> anyhow::Result<Vec<Offer>> {
+            let access = tok.access.ok_or_else(|| anyhow!("auth format"))?;
+            let id_token = tok.id.ok_or_else(|| anyhow!("auth format"))?;
             let ent: EntResp = step(
                 step(
                     c.post("https://entitlements.auth.riotgames.com/api/token/v1")
-                        .bearer_auth(&tok.access_token)
+                        .bearer_auth(&access)
                         .json(&serde_json::json!({}))
                         .send(),
                     "entitlements",
@@ -140,13 +165,13 @@ impl ShopApi for HttpShopApi {
             )?
             .json()
             .map_err(|_| anyhow!("entitlements format"))?;
-            let puuid = subject_of_jwt(&tok.id_token)?;
+            let puuid = subject_of_jwt(&id_token)?;
             let version = fetch_version()?;
             let platform = base64::engine::general_purpose::STANDARD.encode(PLATFORM_JSON);
             let body = step(
                 step(
                     c.post(format!("https://pd.{SHARD}.a.pvp.net/store/v3/storefront/{puuid}"))
-                        .bearer_auth(&tok.access_token)
+                        .bearer_auth(&access)
                         .header("X-Riot-Entitlements-JWT", &ent.entitlements_token)
                         .header("X-Riot-ClientVersion", version)
                         .header("X-Riot-ClientPlatform", platform)
@@ -190,6 +215,25 @@ mod tests {
     #[test]
     fn parse_storefront_missing_panel_errors() {
         assert!(parse_storefront(r#"{"FeaturedBundle":{}}"#).is_err());
+    }
+
+    #[test]
+    fn token_parts_keeps_refresh_when_others_missing() {
+        let t = token_parts(r#"{"refresh_token":"R-NEW","access_token":"A"}"#).unwrap();
+        assert_eq!(t.refresh, "R-NEW");
+        assert_eq!(t.access.as_deref(), Some("A"));
+        assert_eq!(t.id, None);
+        assert!(token_parts(r#"{"access_token":"A"}"#).is_err());
+        assert!(token_parts("not json").is_err());
+    }
+
+    #[test]
+    fn only_401_or_invalid_grant_is_rejection() {
+        assert!(is_rejection(401, ""));
+        assert!(is_rejection(400, r#"{"error":"invalid_grant"}"#));
+        assert!(!is_rejection(400, r#"{"error":"invalid_request"}"#));
+        assert!(!is_rejection(403, "<html>cloudflare</html>"));
+        assert!(!is_rejection(500, ""));
     }
 
     #[test]

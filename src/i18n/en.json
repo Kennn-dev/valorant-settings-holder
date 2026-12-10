@@ -83,5 +83,6 @@
   "shop.relogin": "Session expired — sign in again to see the shop.",
   "shop.reloginBtn": "Sign in again",
   "shop.empty": "No accounts yet. Add one and sign in once to see its shop every day.",
-  "shop.note": "Uses each account's saved session, no need to open the game."
+  "shop.note": "Uses each account's saved session, no need to open the game.",
+  "shop.clientRunning": "Riot Client is open — close it, then press Refresh to see this account's new shop."
 }

@@ -4,9 +4,9 @@ use crate::commands::{error_kind, spawn};
 use crate::errors::{ui_error, UiError};
 use carrier_core::config::Lang;
 use carrier_core::shop::cache::{next_reset, CachedShop, ShopCache, Utc};
-use carrier_core::shop::catalog::{fetch_catalog, Catalog};
+use carrier_core::shop::catalog::{fetch_catalog, should_fetch, Catalog};
 use carrier_core::shop::reader::{read_shop, ShopError};
-use carrier_core::shop::view::{build_views, covers, ShopView};
+use carrier_core::shop::view::{build_views, ShopView};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
@@ -24,15 +24,17 @@ fn language(st: &AppState) -> &'static str {
     }
 }
 
-/// Cached catalogue in the current language; fetched when missing, or when
-/// `need` lists skins it does not know (new patch). Network errors keep the
-/// old one (names then show as "?").
-fn catalog(st: &AppState, need: &[CachedShop]) -> Option<Catalog> {
+/// Cached catalogue in the current language, fetched when `should_fetch`
+/// says so. Network errors keep the old one (names then show as "?").
+fn catalog(st: &AppState, need_ids: &[String]) -> Option<Catalog> {
     let lang = language(st);
     let cached = Catalog::load(&st.paths.skin_catalog).filter(|c| c.language == lang);
-    let fresh_enough = cached.as_ref().is_some_and(|c| need.iter().all(|s| covers(c, &s.offers)));
-    if fresh_enough {
+    let tried = *st.catalog_tried.lock().unwrap();
+    if !should_fetch(cached.as_ref(), lang, need_ids, tried) {
         return cached;
+    }
+    if cached.is_some() {
+        *st.catalog_tried.lock().unwrap() = true;
     }
     match fetch_catalog(lang) {
         Ok(c) => {
@@ -48,9 +50,19 @@ fn catalog(st: &AppState, need: &[CachedShop]) -> Option<Catalog> {
 
 fn list(st: &AppState) -> anyhow::Result<ShopList> {
     let f = st.switcher.lock().unwrap().store().load()?;
-    let _guard = st.shop_cache.lock().unwrap();
-    let cache = ShopCache::load(&st.paths.shop_cache);
-    let need: Vec<CachedShop> = cache.by_account.values().cloned().collect();
+    let ids: Vec<String> = f.accounts.iter().map(|a| a.id.clone()).collect();
+    let cache = {
+        let _guard = st.shop_cache.lock().unwrap();
+        let mut cache = ShopCache::load(&st.paths.shop_cache);
+        let before = cache.by_account.len();
+        cache.retain_accounts(&ids);
+        if cache.by_account.len() != before {
+            let _ = cache.save(&st.paths.shop_cache);
+        }
+        cache
+    };
+    let need: Vec<String> =
+        cache.by_account.values().flat_map(|c| c.offers.iter().map(|o| o.skin_level_id.clone())).collect();
     let cat = catalog(st, &need);
     let now = Utc::now();
     Ok(ShopList { next_reset: next_reset(now).to_rfc3339(), accounts: build_views(&f, &cache, cat.as_ref(), now) })
@@ -84,6 +96,9 @@ pub async fn shop_refresh(app: AppHandle, state: State<'_, Shared>, id: String) 
             }
             Err(ShopError::NoSession) | Err(ShopError::SessionRejected) => {
                 let _ = app.emit("accounts-changed", ());
+            }
+            Err(ShopError::ClientRunning) => {
+                return Err(UiError { kind: "clientRunning".into(), message: String::new(), details: String::new() })
             }
             Err(ShopError::Other(e)) => return Err(ui_error(&st, "shop_refresh", error_kind(&e), &e)),
         }

@@ -63,6 +63,17 @@ impl Catalog {
     }
 }
 
+/// Download a new catalogue? Always when missing or in another language;
+/// for unknown skin ids only once per app run (valorant-api.com can lag a
+/// patch, and every refetch is a full download).
+pub fn should_fetch(cached: Option<&Catalog>, language: &str, need_ids: &[String], tried_this_run: bool) -> bool {
+    match cached {
+        None => true,
+        Some(c) if c.language != language => true,
+        Some(c) => !tried_this_run && need_ids.iter().any(|id| c.info(id).is_none()),
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameVersion {
@@ -70,7 +81,7 @@ pub struct GameVersion {
 }
 
 pub(crate) fn http() -> anyhow::Result<reqwest::blocking::Client> {
-    Ok(reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(20)).build()?)
+    Ok(reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(10)).build()?)
 }
 
 /// Current game client version (also needed by the store request).
@@ -118,6 +129,18 @@ mod tests {
     fn missing_id_is_none() {
         let c = parse_skinlevels(J, "v1", "vi-VN").unwrap();
         assert!(c.info("zzz").is_none());
+    }
+
+    #[test]
+    fn refetch_missing_skins_only_once() {
+        let c = parse_skinlevels(J, "v1", "vi-VN").unwrap();
+        let known = ["aaa-1".to_string()];
+        let unknown = ["zzz".to_string()];
+        assert!(should_fetch(None, "vi-VN", &known, true), "no catalogue: always");
+        assert!(should_fetch(Some(&c), "en-US", &known, true), "other language: always");
+        assert!(!should_fetch(Some(&c), "vi-VN", &known, false));
+        assert!(should_fetch(Some(&c), "vi-VN", &unknown, false));
+        assert!(!should_fetch(Some(&c), "vi-VN", &unknown, true), "already tried this run");
     }
 
     #[test]
