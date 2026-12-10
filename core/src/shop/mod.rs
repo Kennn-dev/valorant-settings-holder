@@ -1,2 +1,3 @@
 //! v3 daily shop: read each saved account's store with its saved session.
 pub mod session;
+pub mod cache;
