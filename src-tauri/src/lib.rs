@@ -114,6 +114,20 @@ fn quit_flow(app: AppHandle, shared: Shared) {
     });
 }
 
+/// Tray menu in the chosen language.
+pub(crate) fn tray_menu(app: &AppHandle, en: bool) -> tauri::Result<Menu<tauri::Wry>> {
+    let open = MenuItem::with_id(app, "open", pick(en, "Mở", "Open"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", pick(en, "Thoát", "Quit"), true, None::<&str>)?;
+    Menu::with_items(app, &[&open, &quit])
+}
+
+/// Rebuilds the tray menu after the language changes.
+pub(crate) fn retranslate_tray(app: &AppHandle, en: bool) {
+    if let (Some(tray), Ok(menu)) = (app.tray_by_id("main-tray"), tray_menu(app, en)) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let shared = app_state::build();
@@ -160,10 +174,7 @@ pub fn run() {
             if updates::has_updater_config(app.handle()) {
                 app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             }
-            let en = app.state::<Shared>().is_en();
-            let open = MenuItem::with_id(app, "open", pick(en, "Mở", "Open"), true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", pick(en, "Thoát", "Quit"), true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
+            let menu = tray_menu(app.handle(), app.state::<Shared>().is_en())?;
             let quit_shared = shared.clone();
             TrayIconBuilder::with_id("main-tray")
                 .icon(app.default_window_icon().expect("bundle icon").clone())

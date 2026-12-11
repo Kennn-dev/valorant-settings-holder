@@ -123,7 +123,10 @@ impl Catalog {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        std::fs::write(path, serde_json::to_string(self)?)?;
+        // Write then rename: a cut-off write never leaves a broken file.
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_string(self)?)?;
+        std::fs::rename(&tmp, path)?;
         Ok(())
     }
 }

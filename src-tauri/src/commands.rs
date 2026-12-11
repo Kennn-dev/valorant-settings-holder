@@ -327,10 +327,12 @@ pub async fn get_config(state: State<'_, Shared>) -> Result<AppConfig, UiError> 
 }
 
 #[tauri::command]
-pub async fn set_config(state: State<'_, Shared>, config: AppConfig) -> Result<(), UiError> {
+pub async fn set_config(app: AppHandle, state: State<'_, Shared>, config: AppConfig) -> Result<(), UiError> {
     run(&state, "set_config", move |s| {
         save_config(&s.paths.config, &config)?;
+        let en = config.lang == carrier_core::config::Lang::En;
         *s.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = config;
+        crate::retranslate_tray(&app, en);
         Ok(())
     })
     .await
