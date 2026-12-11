@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   errorMessage,
   isUiError,
@@ -88,20 +88,34 @@ export default function ShopTab({
     [toError],
   );
 
-  const load = useCallback(async () => {
+  /** Loads the list, then reads stale accounts. False when the list failed. */
+  const load = useCallback(async (): Promise<boolean> => {
     let l: ShopList;
     try {
       l = await shopList();
     } catch (e) {
       setListError(toError(e));
-      return;
+      return false;
     }
     setListError(null);
     setList(l);
     await refresh(
       l.accounts.filter((a) => a.state === "stale").map((a) => a.accountId),
     );
+    return true;
   }, [refresh, toError]);
+
+  // At the daily reset: reload, and keep retrying every minute if offline.
+  const retry = useRef<number | undefined>(undefined);
+  const reloadAtReset = useCallback(() => {
+    window.clearTimeout(retry.current);
+    load()
+      .then((ok) => {
+        if (!ok) retry.current = window.setTimeout(reloadAtReset, 60_000);
+      })
+      .catch(() => {});
+  }, [load]);
+  useEffect(() => () => window.clearTimeout(retry.current), []);
 
   useEffect(() => {
     load().catch(() => {});
@@ -158,10 +172,7 @@ export default function ShopTab({
       <div className="shop-head">
         <div>
           <span className="panel-title">{t("shop.reset")}</span>
-          <Countdown
-            target={list.nextReset}
-            onDone={() => load().catch(() => {})}
-          />
+          <Countdown target={list.nextReset} onDone={reloadAtReset} />
         </div>
         <button
           type="button"

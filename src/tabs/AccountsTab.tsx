@@ -10,7 +10,6 @@ import {
   logoutRiot,
   markNeedsRelogin,
   onAccountsChanged,
-  onApplyResult,
   removeAccount,
   setMain,
   startupInfo,
@@ -88,16 +87,6 @@ export default function AccountsTab({
       .then((s) => alive && setMySavedAt(s?.mySavedAt ?? null))
       .catch(() => {});
     onAccountsChanged(reload)
-      .then((u) => (alive ? offs.push(u) : u()))
-      .catch(() => {});
-    onApplyResult((r) => {
-      if (r.ok)
-        setNotice({
-          kind: "ok",
-          text: t("settings.applyOk", { name: r.name ?? "" }),
-        });
-      else if (r.error) setNotice({ kind: "error", error: r.error });
-    })
       .then((u) => (alive ? offs.push(u) : u()))
       .catch(() => {});
     return () => {

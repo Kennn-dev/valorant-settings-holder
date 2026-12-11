@@ -140,6 +140,25 @@ describe("ShopTab", () => {
     expect(plain.style.getPropertyValue("--tier")).toBe("");
   });
 
+  it("reset_reload_retries_after_failure", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const soon = new Date(Date.now() + 1500).toISOString();
+      api.shopList
+        .mockResolvedValueOnce({ nextReset: soon, accounts: [view({})] })
+        .mockRejectedValueOnce({ kind: "other", message: "mạng lỗi", details: "" })
+        .mockResolvedValue({ nextReset, accounts: [view({})] });
+      renderTab();
+      await screen.findByText("Nhat");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(api.shopList).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(api.shopList).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("countdown_formats_hh_mm_ss", () => {
     expect(formatCountdown(3_723_000)).toBe("01:02:03");
     expect(formatCountdown(-5)).toBe("00:00:00");

@@ -22,7 +22,7 @@ export default function HoldToReveal({ id }: { id: string }) {
   return (
     <span className="reveal">
       <span className="secret-dots">••••••••</span>
-      {pw !== null && <span className="secret-shown">{pw === "" ? "(trống)" : pw}</span>}
+      {pw !== null && <span className="secret-shown">{pw === "" ? t("acc.emptyPassword") : pw}</span>}
       <button
         type="button"
         className="icon-btn"

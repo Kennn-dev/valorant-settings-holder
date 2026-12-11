@@ -5,6 +5,7 @@ import {
   getConfig,
   installUpdate,
   isUiError,
+  onApplyResult,
   setConfig,
   type AppConfig,
   type Tab,
@@ -43,6 +44,25 @@ function Frame({
   const [update, setUpdate] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
   const [updateError, setUpdateError] = useState<UiError | null>(null);
+  // "Apply my settings after login" finishes up to 2 min later, on any tab.
+  const [applied, setApplied] = useState<
+    { ok: string } | { error: UiError } | null
+  >(null);
+
+  useEffect(() => {
+    let alive = true;
+    let off: (() => void) | undefined;
+    onApplyResult((r) => {
+      if (r.ok) setApplied({ ok: r.name ?? "" });
+      else if (r.error) setApplied({ error: r.error });
+    })
+      .then((u) => (alive ? (off = u) : u()))
+      .catch(() => {});
+    return () => {
+      alive = false;
+      off?.();
+    };
+  }, []);
   const tabs: Tab[] = ["shop", "accounts", "settings"];
 
   useEffect(() => {
@@ -113,6 +133,25 @@ function Frame({
         </div>
       )}
       {updateError && <ErrorNotice error={updateError} />}
+      {applied && (
+        <div className="apply-toast">
+          {"ok" in applied ? (
+            <p className="notice notice-ok" role="status">
+              {t("settings.applyOk", { name: applied.ok })}
+            </p>
+          ) : (
+            <ErrorNotice error={applied.error} />
+          )}
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t("common.close")}
+            onClick={() => setApplied(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <nav className="tabs" role="tablist">
         {tabs.map((k) => (

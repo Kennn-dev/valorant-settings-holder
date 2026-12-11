@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   restoreSettings: vi.fn(),
   checkUpdate: vi.fn(),
   installUpdate: vi.fn(),
+  onApplyResult: vi.fn(),
 }));
 vi.mock("./api", async (orig) => ({ ...(await orig<object>()), ...api }));
 vi.mock("./tabs/AccountsTab", () => ({ default: ({ autoAdd }: { autoAdd?: boolean }) => <div>accounts-tab-body{autoAdd ? "-add" : ""}</div> }));
@@ -36,6 +37,7 @@ beforeEach(() => {
   api.getStatus.mockResolvedValue(null);
   api.onStatus.mockResolvedValue(() => {});
   api.checkUpdate.mockResolvedValue(null);
+  api.onApplyResult.mockResolvedValue(() => {});
   document.documentElement.removeAttribute("data-theme");
 });
 
@@ -108,6 +110,19 @@ describe("Shell", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Cập nhật" }));
     expect(await screen.findByText("chữ ký không hợp lệ")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cập nhật" })).toBeEnabled();
+  });
+
+  it("apply_result_shown_on_any_tab", async () => {
+    let push: (r: { ok: boolean; name?: string | null }) => void = () => {};
+    api.onApplyResult.mockImplementation((cb: typeof push) => {
+      push = cb;
+      return Promise.resolve(() => {});
+    });
+    render(<Shell />);
+    await screen.findByText("shop-tab-body");
+    await waitFor(() => expect(api.onApplyResult).toHaveBeenCalled());
+    push({ ok: true, name: "Bạn A" });
+    expect(await screen.findByText(/Đã áp settings của bạn cho Bạn A/)).toBeInTheDocument();
   });
 
   it("every_vi_key_exists_in_en", () => {
