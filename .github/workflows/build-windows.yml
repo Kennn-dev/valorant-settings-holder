@@ -41,6 +41,9 @@ jobs:
         run: |
           if [ -n "$KEY" ] && ! grep -q REPLACE_WITH_PUBLIC_KEY src-tauri/tauri.updater.conf.json; then
             echo "args=--bundles nsis --config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "::error::A release must support auto-update: add the signing key secret and public key first (RELEASING.md)."
+            exit 1
           else
             echo "::warning::Auto-update is off for this build: add the signing key secret and public key (RELEASING.md)."
             echo "args=--bundles nsis" >> "$GITHUB_OUTPUT"

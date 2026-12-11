@@ -101,6 +101,15 @@ describe("Shell", () => {
     expect(api.installUpdate).toHaveBeenCalledOnce();
   });
 
+  it("update_install_failure_is_shown", async () => {
+    api.checkUpdate.mockResolvedValue({ version: "0.2.1" });
+    api.installUpdate.mockRejectedValue({ kind: "other", message: "chữ ký không hợp lệ", details: "d" });
+    render(<Shell />);
+    await userEvent.click(await screen.findByRole("button", { name: "Cập nhật" }));
+    expect(await screen.findByText("chữ ký không hợp lệ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cập nhật" })).toBeEnabled();
+  });
+
   it("every_vi_key_exists_in_en", () => {
     expect(Object.keys(en_).sort()).toEqual(Object.keys(vi_).sort());
   });

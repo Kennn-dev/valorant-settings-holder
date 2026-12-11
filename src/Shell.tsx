@@ -1,5 +1,16 @@
 import { useEffect, useState } from "react";
-import { checkUpdate, getConfig, installUpdate, setConfig, type AppConfig, type Tab } from "./api";
+import {
+  checkUpdate,
+  errorMessage,
+  getConfig,
+  installUpdate,
+  isUiError,
+  setConfig,
+  type AppConfig,
+  type Tab,
+  type UiError,
+} from "./api";
+import ErrorNotice from "./components/ErrorNotice";
 import TitleBar from "./components/TitleBar";
 import { IconMoon, IconSun } from "./components/icons";
 import { I18nProvider, useT } from "./i18n";
@@ -8,9 +19,20 @@ import SettingsTab from "./tabs/SettingsTab";
 import ShopTab from "./tabs/ShopTab";
 import "./theme.css";
 
-const DEFAULT_CONFIG: AppConfig = { theme: "dark", lang: "vi", afterLogin: "none", applySettings: false };
+const DEFAULT_CONFIG: AppConfig = {
+  theme: "dark",
+  lang: "vi",
+  afterLogin: "none",
+  applySettings: false,
+};
 
-function Frame({ config, onChange }: { config: AppConfig; onChange: (c: AppConfig) => void }) {
+function Frame({
+  config,
+  onChange,
+}: {
+  config: AppConfig;
+  onChange: (c: AppConfig) => void;
+}) {
   const t = useT();
   const tab: Tab = config.lastTab ?? "shop";
   const [autoAdd, setAutoAdd] = useState(false);
@@ -20,6 +42,7 @@ function Frame({ config, onChange }: { config: AppConfig; onChange: (c: AppConfi
   };
   const [update, setUpdate] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
+  const [updateError, setUpdateError] = useState<UiError | null>(null);
   const tabs: Tab[] = ["shop", "accounts", "settings"];
 
   useEffect(() => {
@@ -35,7 +58,12 @@ function Frame({ config, onChange }: { config: AppConfig; onChange: (c: AppConfi
           className="icon-btn"
           aria-label={t("header.theme")}
           title={t("header.theme")}
-          onClick={() => onChange({ ...config, theme: config.theme === "dark" ? "light" : "dark" })}
+          onClick={() =>
+            onChange({
+              ...config,
+              theme: config.theme === "dark" ? "light" : "dark",
+            })
+          }
         >
           {config.theme === "dark" ? <IconMoon /> : <IconSun />}
         </button>
@@ -46,7 +74,9 @@ function Frame({ config, onChange }: { config: AppConfig; onChange: (c: AppConfi
               type="button"
               className={config.lang === l ? "on" : ""}
               aria-pressed={config.lang === l}
-              onClick={() => config.lang !== l && onChange({ ...config, lang: l })}
+              onClick={() =>
+                config.lang !== l && onChange({ ...config, lang: l })
+              }
             >
               {l.toUpperCase()}
             </button>
@@ -63,13 +93,26 @@ function Frame({ config, onChange }: { config: AppConfig; onChange: (c: AppConfi
             disabled={installing}
             onClick={() => {
               setInstalling(true);
-              installUpdate().catch(() => setInstalling(false));
+              setUpdateError(null);
+              installUpdate().catch((e: unknown) => {
+                setInstalling(false);
+                setUpdateError(
+                  isUiError(e)
+                    ? e
+                    : {
+                        kind: "other",
+                        message: errorMessage(e, t("error.generic")),
+                        details: "",
+                      },
+                );
+              });
             }}
           >
             {installing ? t("update.installing") : t("update.install")}
           </button>
         </div>
       )}
+      {updateError && <ErrorNotice error={updateError} />}
 
       <nav className="tabs" role="tablist">
         {tabs.map((k) => (
@@ -95,7 +138,9 @@ function Frame({ config, onChange }: { config: AppConfig; onChange: (c: AppConfi
             }}
           />
         )}
-        {tab === "accounts" && <AccountsTab config={config} onConfig={onChange} autoAdd={autoAdd} />}
+        {tab === "accounts" && (
+          <AccountsTab config={config} onConfig={onChange} autoAdd={autoAdd} />
+        )}
         {tab === "settings" && <SettingsTab />}
       </section>
     </main>
@@ -107,7 +152,9 @@ export default function Shell() {
   const [config, setLocal] = useState<AppConfig>(DEFAULT_CONFIG);
 
   useEffect(() => {
-    getConfig().then(setLocal).catch(() => {});
+    getConfig()
+      .then(setLocal)
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
