@@ -198,7 +198,7 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
         }
         // The old session is already spent: a brief file lock (antivirus)
         // must not cost the new one, so retry a few times.
-        let mut file = retry(|| self.load().map_err(anyhow::Error::from))?;
+        let mut file = retry(|| self.load())?;
         if let Some(a) = file.get_mut(id) {
             if let Some(new) = &rotated.new_session {
                 if a.riot_sub.is_none() {
