@@ -181,12 +181,13 @@ impl<V: Vault> AccountStore<V> {
         serde_json::from_slice(&plain).map_err(|e| StoreError::Unreadable(e.into()))
     }
 
-    /// Atomic write. Refuses when the existing file cannot be opened, so a
-    /// file from another PC is never replaced by an empty list.
+    /// Atomic write. Refuses whenever the existing file cannot be read back
+    /// (other PC, damaged, or locked by antivirus), so it is never replaced
+    /// by data that did not come from it.
     pub fn save(&self, f: &AccountsFile) -> anyhow::Result<()> {
         if self.path.exists() {
-            if let Err(StoreError::Unreadable(e)) = self.load() {
-                return Err(e.context("accounts.dat is unreadable; refusing to overwrite"));
+            if let Err(e) = self.load() {
+                return Err(anyhow::Error::new(e).context("accounts.dat can't be read; refusing to overwrite"));
             }
         }
         if let Some(parent) = self.path.parent() {
@@ -207,6 +208,18 @@ mod tests {
 
     fn store(dir: &tempfile::TempDir) -> AccountStore<XorVault> {
         AccountStore::new(dir.path().join("accounts.dat"), XorVault)
+    }
+
+    #[test]
+    fn save_refuses_when_existing_file_cannot_be_read() {
+        // A directory at the path makes the read fail with an I/O error
+        // (stands in for a sharing violation from antivirus on Windows).
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("accounts.dat")).unwrap();
+        let s = store(&dir);
+        assert!(matches!(s.load(), Err(StoreError::Io(_))));
+        assert!(s.save(&AccountsFile::default()).is_err());
+        assert!(dir.path().join("accounts.dat").is_dir(), "left untouched");
     }
 
     #[test]
