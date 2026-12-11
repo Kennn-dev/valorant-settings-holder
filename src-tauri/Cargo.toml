@@ -1,8 +1,8 @@
 [package]
-name = "valorant-settings-carrier"
-version = "0.1.0"
-description = "Carry your Valorant settings onto borrowed accounts"
-authors = ["Nhat Hoang"]
+name = "binh-dan-manager"
+version = "0.3.1"
+description = "Riot account switcher and Valorant settings carrier"
+authors = ["Bo Tuc Gang, Inc"]
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -11,7 +11,7 @@ edition = "2024"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "valorant_settings_carrier_lib"
+name = "binh_dan_manager_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -25,6 +25,11 @@ serde_json = "1"
 tauri-plugin-notification = "2"
 tauri-plugin-dialog = "2"
 anyhow = "1"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-single-instance = "2"
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+tauri-plugin-updater = "2"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
