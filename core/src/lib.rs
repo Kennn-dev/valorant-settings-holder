@@ -5,6 +5,7 @@ pub mod codec;
 pub mod config;
 pub mod ini;
 pub mod migrate;
+pub mod i18n;
 pub mod notify;
 pub mod paths;
 pub mod probe;

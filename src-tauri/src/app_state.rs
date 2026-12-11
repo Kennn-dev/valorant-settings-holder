@@ -36,6 +36,13 @@ pub struct AppState {
     pub rotating: Mutex<std::collections::HashSet<String>>,
 }
 
+impl AppState {
+    /// The user picked English in the app.
+    pub fn is_en(&self) -> bool {
+        self.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).lang == carrier_core::config::Lang::En
+    }
+}
+
 pub type Shared = Arc<AppState>;
 
 fn env_dir(var: &str) -> PathBuf {

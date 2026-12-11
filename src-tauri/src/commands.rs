@@ -15,10 +15,10 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 const APPLY_WAIT: Duration = Duration::from_secs(120);
 const CLIPBOARD_CLEAR: Duration = Duration::from_secs(30);
 
-fn game_name(g: Game) -> &'static str {
+fn game_name(g: Game, en: bool) -> &'static str {
     match g {
         Game::Valorant => "Valorant",
-        Game::League => "Liên Minh",
+        Game::League => carrier_core::i18n::pick(en, "Liên Minh", "League of Legends"),
     }
 }
 
@@ -59,7 +59,7 @@ fn switch_err(state: &AppState, step: &str, e: SwitchError) -> UiError {
     match e {
         SwitchError::GameRunning(g) => UiError {
             kind: "gameRunning".into(),
-            message: game_name(g).into(),
+            message: game_name(g, state.is_en()).into(),
             details: String::new(),
         },
         SwitchError::Other(e) => ui_error(state, step, "other", &e),

@@ -37,6 +37,7 @@ pub fn ui_error(state: &AppState, step: &str, kind: &str, err: &anyhow::Error) -
     let owned = secrets(state);
     let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
     let message = redact(&format!("{err:#}"), &refs);
+    let message = carrier_core::i18n::localize(state.is_en(), &message);
     state.log.line("ERROR", step, &message);
     let details = ErrorDetails {
         app_version: env!("CARGO_PKG_VERSION").into(),

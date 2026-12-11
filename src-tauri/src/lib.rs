@@ -12,13 +12,11 @@ use tauri::{
     tray::TrayIconBuilder,
     AppHandle, Emitter, Manager, WindowEvent,
 };
+use carrier_core::i18n::pick;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 use tauri_plugin_notification::NotificationExt;
 
 const POLL: Duration = Duration::from_secs(2);
-const RESTORE_AND_QUIT: &str = "Trả ngay rồi thoát";
-const QUIT_ANYWAY: &str = "Vẫn thoát";
-const CANCEL: &str = "Hủy";
 
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -52,7 +50,7 @@ fn start_polling(app: AppHandle, shared: Shared) {
             if captured {
                 let _ = app.emit("accounts-changed", ());
             }
-            if let Some(body) = exit_reminder(prev_game, &status, window_visible(&app)) {
+            if let Some(body) = exit_reminder(prev_game, &status, window_visible(&app), shared.is_en()) {
                 let _ = app
                     .notification()
                     .builder()
@@ -73,16 +71,16 @@ fn quit_flow(app: AppHandle, shared: Shared) {
         if status.pending.is_empty() {
             return app.exit(0);
         }
+        let en = shared.is_en();
+        let restore_and_quit = pick(en, "Trả ngay rồi thoát", "Give back and quit");
+        let quit_anyway = pick(en, "Vẫn thoát", "Quit anyway");
+        let cancel = pick(en, "Hủy", "Cancel");
         let names: Vec<String> = status.pending.iter().map(|p| format!("\"{}\"", p.name)).collect();
-        let message = format!("Acc {} chưa được trả settings.", names.join(", "));
+        let message = carrier_core::i18n::pending_quit(en, &names.join(", "));
         let buttons = if status.can_restore {
-            MessageDialogButtons::YesNoCancelCustom(
-                RESTORE_AND_QUIT.into(),
-                QUIT_ANYWAY.into(),
-                CANCEL.into(),
-            )
+            MessageDialogButtons::YesNoCancelCustom(restore_and_quit.into(), quit_anyway.into(), cancel.into())
         } else {
-            MessageDialogButtons::OkCancelCustom(QUIT_ANYWAY.into(), CANCEL.into())
+            MessageDialogButtons::OkCancelCustom(quit_anyway.into(), cancel.into())
         };
         let choice = app
             .dialog()
@@ -92,30 +90,24 @@ fn quit_flow(app: AppHandle, shared: Shared) {
             .blocking_show_with_result();
         let label = match &choice {
             MessageDialogResult::Custom(s) => s.as_str(),
-            MessageDialogResult::Yes => RESTORE_AND_QUIT,
-            MessageDialogResult::No | MessageDialogResult::Ok => QUIT_ANYWAY,
-            _ => CANCEL,
+            MessageDialogResult::Yes => restore_and_quit,
+            MessageDialogResult::No | MessageDialogResult::Ok => quit_anyway,
+            _ => cancel,
         };
-        match label {
-            RESTORE_AND_QUIT => {
-                let result = shared
-                    .carrier
-                    .lock()
-                    .map_err(|_| anyhow::anyhow!("app state poisoned"))
-                    .and_then(|c| c.restore());
-                match result {
-                    Ok(_) => app.exit(0),
-                    Err(e) => {
-                        show_main(&app);
-                        app.dialog()
-                            .message(format!("Chưa trả được settings: {e:#}"))
-                            .title("Bình Dân Manager")
-                            .blocking_show();
-                    }
+        if label == restore_and_quit {
+            let result = shared.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner).restore();
+            match result {
+                Ok(_) => app.exit(0),
+                Err(e) => {
+                    show_main(&app);
+                    app.dialog()
+                        .message(carrier_core::i18n::localize(en, &format!("Chưa trả được settings: {e:#}")))
+                        .title("Bình Dân Manager")
+                        .blocking_show();
                 }
             }
-            QUIT_ANYWAY => app.exit(0),
-            _ => {}
+        } else if label == quit_anyway {
+            app.exit(0);
         }
     });
 }
@@ -166,8 +158,9 @@ pub fn run() {
             if updates::has_updater_config(app.handle()) {
                 app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             }
-            let open = MenuItem::with_id(app, "open", "Mở", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
+            let en = app.state::<Shared>().is_en();
+            let open = MenuItem::with_id(app, "open", pick(en, "Mở", "Open"), true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", pick(en, "Thoát", "Quit"), true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit])?;
             let quit_shared = shared.clone();
             TrayIconBuilder::with_id("main-tray")
