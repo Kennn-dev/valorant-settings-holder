@@ -184,7 +184,7 @@ pub struct StartupInfo {
 pub async fn startup_info(state: State<'_, Shared>) -> Result<StartupInfo, UiError> {
     run(&state, "startup_info", |s| {
         let sw = s.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let live = sw.client().read_session()?.is_some();
+        let live = sw.client().read_session()?.is_some_and(|s| carrier_core::shop::session::is_session(&s));
         Ok(match sw.store().load() {
             Ok(f) => StartupInfo { has_live_session: live, accounts_empty: f.accounts.is_empty(), unreadable: false },
             Err(StoreError::Unreadable(_)) => StartupInfo { has_live_session: live, accounts_empty: false, unreadable: true },
@@ -213,7 +213,7 @@ pub async fn add_account(
 ) -> Result<String, UiError> {
     let st = state.inner().clone();
     spawn(move || {
-        crate::shop_commands::ensure_not_rotating(&st)?;
+        let _switching = crate::shop_commands::begin_switch(&st)?;
         restore_first(&st, false)?;
         let res = st.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).begin_add(&label, username, password);
         res.map_err(|e| switch_err(&st, "add_account", e))
@@ -225,7 +225,7 @@ pub async fn add_account(
 pub async fn logout_riot(state: State<'_, Shared>) -> Result<(), UiError> {
     let st = state.inner().clone();
     spawn(move || {
-        crate::shop_commands::ensure_not_rotating(&st)?;
+        let _switching = crate::shop_commands::begin_switch(&st)?;
         restore_first(&st, false)?;
         let res = st.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).logout();
         res.map_err(|e| switch_err(&st, "logout", e))
@@ -274,7 +274,7 @@ pub async fn switch_account(
 ) -> Result<(), UiError> {
     let st = state.inner().clone();
     spawn(move || {
-        crate::shop_commands::ensure_not_rotating(&st)?;
+        let _switching = crate::shop_commands::begin_switch(&st)?;
         restore_first(&st, force_without_restore)?;
         let cfg = st.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let launch = match cfg.after_login {

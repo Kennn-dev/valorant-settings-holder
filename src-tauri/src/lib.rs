@@ -67,6 +67,8 @@ fn start_polling(app: AppHandle, shared: Shared) {
 /// Tray "Thoát": confirm when some account still has the owner's settings pending.
 fn quit_flow(app: AppHandle, shared: Shared) {
     std::thread::spawn(move || {
+        // Never exit while a shop read holds a freshly rotated session.
+        shared.wait_idle();
         let status = shared.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner).status();
         if status.pending.is_empty() {
             return app.exit(0);

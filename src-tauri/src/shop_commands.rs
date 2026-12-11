@@ -86,31 +86,43 @@ fn busy() -> UiError {
     UiError { kind: "shopBusy".into(), message: String::new(), details: String::new() }
 }
 
-/// Refuse while a shop read holds an account's session mid-rotation.
-pub(crate) fn ensure_not_rotating(st: &AppState) -> Result<(), UiError> {
-    if st.rotating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty() {
-        Ok(())
+fn gate(st: &AppState) -> std::sync::MutexGuard<'_, carrier_core::busy::Gate> {
+    st.busy.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Held for a whole switch / add / sign-out: no shop read can start meanwhile,
+/// and none may be running when it starts.
+pub(crate) struct Switching<'a>(&'a AppState);
+
+pub(crate) fn begin_switch(st: &AppState) -> Result<Switching<'_>, UiError> {
+    if gate(st).begin_switch() {
+        Ok(Switching(st))
     } else {
         Err(busy())
     }
 }
 
-/// Marks an account as mid-rotation until dropped.
-struct Rotating<'a> {
+impl Drop for Switching<'_> {
+    fn drop(&mut self) {
+        gate(self.0).end_switch();
+    }
+}
+
+/// Marks an account's shop read until dropped.
+struct Reading<'a> {
     st: &'a AppState,
     id: String,
 }
 
-impl<'a> Rotating<'a> {
+impl<'a> Reading<'a> {
     fn start(st: &'a AppState, id: &str) -> Option<Self> {
-        let fresh = st.rotating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(id.to_string());
-        fresh.then(|| Rotating { st, id: id.to_string() })
+        gate(st).begin_read(id).then(|| Reading { st, id: id.to_string() })
     }
 }
 
-impl Drop for Rotating<'_> {
+impl Drop for Reading<'_> {
     fn drop(&mut self) {
-        self.st.rotating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.id);
+        gate(self.st).end_read(&self.id);
     }
 }
 
@@ -127,7 +139,7 @@ pub async fn shop_refresh(
     let st = state.inner().clone();
     spawn(move || {
         let res = {
-            let Some(_rotating) = Rotating::start(&st, &id) else { return Err(busy()) };
+            let Some(_reading) = Reading::start(&st, &id) else { return Err(busy()) };
             read_shop(&st.switcher, &st.shop_api, &id, stop_client.unwrap_or(false))
         };
         match res {

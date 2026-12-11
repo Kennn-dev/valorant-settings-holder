@@ -125,6 +125,23 @@ impl crate::vault::Vault for XorVault {
     }
 }
 
+/// XorVault whose `open` fails the next `fails` times (antivirus lock, etc.).
+#[derive(Clone, Default)]
+pub struct FlakyVault(pub std::rc::Rc<std::cell::Cell<u32>>);
+impl crate::vault::Vault for FlakyVault {
+    fn seal(&self, plain: &[u8]) -> anyhow::Result<Vec<u8>> {
+        XorVault.seal(plain)
+    }
+    fn open(&self, sealed: &[u8]) -> anyhow::Result<Vec<u8>> {
+        let left = self.0.get();
+        if left > 0 {
+            self.0.set(left - 1);
+            anyhow::bail!("file locked");
+        }
+        XorVault.open(sealed)
+    }
+}
+
 /// Fake Riot Client: records calls, holds the live session file and a running game.
 #[derive(Default)]
 pub struct ClientState {

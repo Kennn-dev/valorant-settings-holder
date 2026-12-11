@@ -200,6 +200,55 @@ mod tests {
     }
 
     #[test]
+    fn transient_vault_error_after_network_still_saves_new_session() {
+        use crate::test_fakes::FlakyVault;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("accounts.dat");
+        let mut f = AccountsFile::default();
+        let b = f.add("B", None, None).unwrap();
+        f.get_mut(&b).unwrap().session = Some(y("R-B"));
+        AccountStore::new(path.clone(), XorVault).save(&f).unwrap();
+        let flaky = FlakyVault::default();
+        let sw = Mutex::new(Switcher::new(FakeClient::default(), AccountStore::new(path.clone(), flaky.clone())));
+        // Lock appears while the request is on the network.
+        let api = FlakeDuringRead { flaky: flaky.clone() };
+        assert!(read_shop(&sw, &api, &b, false).is_ok());
+        let f = AccountStore::new(path, XorVault).load().unwrap();
+        assert_eq!(f.get(&b).unwrap().session.as_deref().and_then(refresh_of).as_deref(), Some("R-NEW"));
+    }
+
+    struct FlakeDuringRead {
+        flaky: crate::test_fakes::FlakyVault,
+    }
+    impl crate::shop::api::ShopApi for FlakeDuringRead {
+        fn read(&self, _r: &str) -> Result<crate::shop::api::ShopRead, crate::shop::api::ShopApiError> {
+            self.flaky.0.set(2);
+            Ok(crate::shop::api::ShopRead { offers: vec![], new_refresh: "R-NEW".into() })
+        }
+    }
+
+    #[test]
+    fn riot_opened_during_read_is_not_written_and_active_cleared() {
+        let r = rig();
+        let api = OpensRiot { client: r.client.clone() };
+        assert!(read_shop(&r.sw, &api, &r.a, false).is_ok());
+        assert_eq!(r.client.0.borrow().live.as_deref().and_then(refresh_of).as_deref(), Some("R-LIVE"), "Riot's file untouched");
+        let f = r.sw.lock().unwrap().store().load().unwrap();
+        assert_eq!(f.active_id, None);
+        assert_eq!(f.get(&r.a).unwrap().session.as_deref().and_then(refresh_of).as_deref(), Some("R-NEW"));
+    }
+
+    struct OpensRiot {
+        client: FakeClient,
+    }
+    impl crate::shop::api::ShopApi for OpensRiot {
+        fn read(&self, _r: &str) -> Result<crate::shop::api::ShopRead, crate::shop::api::ShopApiError> {
+            self.client.0.borrow_mut().client_running = true;
+            Ok(crate::shop::api::ShopRead { offers: vec![], new_refresh: "R-NEW".into() })
+        }
+    }
+
+    #[test]
     fn riot_file_write_failure_keeps_new_session_and_clears_active() {
         let r = rig();
         r.client.0.borrow_mut().fail_write = true;

@@ -3,7 +3,7 @@
 //! `tauri.updater.conf.json`); local builds simply report "no update".
 use crate::errors::UiError;
 use serde::Serialize;
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_updater::UpdaterExt;
 
 pub fn has_updater_config<R: Runtime>(app: &AppHandle<R>) -> bool {
@@ -34,6 +34,9 @@ pub async fn install_update(app: AppHandle) -> Result<(), UiError> {
     if !has_updater_config(&app) {
         return Ok(());
     }
+    // The update restarts the app: let a shop read finish saving first.
+    let shared = app.state::<crate::app_state::Shared>().inner().clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || shared.wait_idle()).await;
     if let Some(update) = app.updater().map_err(ui)?.check().await.map_err(ui)? {
         update.download_and_install(|_, _| {}, || {}).await.map_err(ui)?;
         app.restart();

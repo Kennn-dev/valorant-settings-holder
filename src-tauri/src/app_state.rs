@@ -31,12 +31,24 @@ pub struct AppState {
     pub shop_cache: Mutex<()>,
     /// Skin catalogue download attempts this run, per language.
     pub catalog_gate: Mutex<std::collections::HashMap<String, carrier_core::shop::catalog::FetchGate>>,
-    /// Accounts whose shop is being read right now (session mid-rotation):
-    /// switching, adding and signing out wait until it is done.
-    pub rotating: Mutex<std::collections::HashSet<String>>,
+    /// Shop reads (session mid-rotation) and switch/add/sign-out exclude
+    /// each other; quitting and updating wait until it is idle.
+    pub busy: Mutex<carrier_core::busy::Gate>,
 }
 
 impl AppState {
+    /// Waits (≤ 30 s) until no shop read or account switch is in flight, so
+    /// quitting or updating never drops a session Riot just rotated.
+    pub fn wait_idle(&self) {
+        let start = std::time::Instant::now();
+        while start.elapsed() < std::time::Duration::from_secs(30) {
+            if self.busy.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_idle() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    }
+
     /// The user picked English in the app.
     pub fn is_en(&self) -> bool {
         self.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).lang == carrier_core::config::Lang::En
@@ -79,7 +91,7 @@ pub fn build() -> Shared {
         shop_api: HttpShopApi,
         shop_cache: Mutex::new(()),
         catalog_gate: Mutex::new(Default::default()),
-        rotating: Mutex::new(Default::default()),
+        busy: Mutex::new(Default::default()),
         paths,
     })
 }

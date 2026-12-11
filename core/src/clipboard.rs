@@ -18,7 +18,7 @@ pub fn copy_private(_text: &str) -> anyhow::Result<bool> {
 mod win {
     use anyhow::{anyhow, Result};
     use windows::core::{w, PCWSTR};
-    use windows::Win32::Foundation::{HANDLE, HGLOBAL};
+    use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
     use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData};
     use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 
@@ -29,6 +29,7 @@ mod win {
         let h = GlobalAlloc(GMEM_MOVEABLE, bytes.len().max(1))?;
         let p = GlobalLock(h) as *mut u8;
         if p.is_null() {
+            let _ = GlobalFree(Some(h));
             return Err(anyhow!("GlobalLock failed"));
         }
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
@@ -38,7 +39,11 @@ mod win {
 
     unsafe fn put(format: u32, bytes: &[u8]) -> Result<()> {
         let h = global(bytes)?;
-        SetClipboardData(format, Some(HANDLE(h.0)))?;
+        if let Err(e) = SetClipboardData(format, Some(HANDLE(h.0))) {
+            // Not taken by the clipboard: still ours to free.
+            let _ = GlobalFree(Some(h));
+            return Err(e.into());
+        }
         Ok(())
     }
 
@@ -50,7 +55,16 @@ mod win {
         let mut utf16: Vec<u8> = text.encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_le_bytes).collect();
         let zero = 0u32.to_le_bytes();
         unsafe {
-            OpenClipboard(None)?;
+            // Another app (clipboard manager, RDP) may hold it for a moment.
+            let mut opened = OpenClipboard(None);
+            for _ in 0..5 {
+                if opened.is_ok() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                opened = OpenClipboard(None);
+            }
+            opened?;
             let res = (|| -> Result<()> {
                 EmptyClipboard()?;
                 put(CF_UNICODETEXT, &utf16)?;
@@ -59,6 +73,10 @@ mod win {
                 put(marker(w!("CanUploadToCloudClipboard")), &zero)?;
                 Ok(())
             })();
+            if res.is_err() {
+                // Never leave the password behind without its privacy marks.
+                let _ = EmptyClipboard();
+            }
             let _ = CloseClipboard();
             utf16.fill(0);
             res

@@ -196,7 +196,9 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
         if rotated.new_session.is_none() && !rejected {
             return rotated.result;
         }
-        let mut file = self.load()?;
+        // The old session is already spent: a brief file lock (antivirus)
+        // must not cost the new one, so retry a few times.
+        let mut file = retry(|| self.load().map_err(anyhow::Error::from))?;
         if let Some(a) = file.get_mut(id) {
             if let Some(new) = &rotated.new_session {
                 if a.riot_sub.is_none() {
@@ -213,22 +215,43 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
         let still_active = ticket.is_active && file.active_id.as_deref() == Some(id);
         if still_active {
             if let Some(new) = &rotated.new_session {
-                // If Riot's file can't be written, forget which account is "in"
-                // Riot Client: the next switch writes the vault's session.
-                if self.client.write_session(new).is_err() {
+                // Riot Client opened meanwhile (it holds the old session) or its
+                // file can't be written: forget which account is "in" Riot
+                // Client, so no save-back files a dead session; the next
+                // switch to this account writes the vault's new one.
+                if self.client.client_running() || self.client.write_session(new).is_err() {
                     file.active_id = None;
                 }
             }
         }
-        self.store.save(&file)?;
+        retry(|| self.store.save(&file))?;
         rotated.result
     }
 
+    /// "Sign in again": the next login decides which Riot account this slot
+    /// is (it may have been signed into the wrong one before).
     pub fn mark_needs_relogin(&self, id: &str) -> anyhow::Result<()> {
         let mut f = self.load()?;
-        f.get_mut(id).ok_or_else(|| anyhow!("Không tìm thấy acc"))?.needs_relogin = true;
+        let a = f.get_mut(id).ok_or_else(|| anyhow!("Không tìm thấy acc"))?;
+        a.needs_relogin = true;
+        a.riot_sub = None;
         self.store.save(&f)
     }
+}
+
+/// `op` with up to 3 retries, 300 ms apart.
+fn retry<T>(mut op: impl FnMut() -> anyhow::Result<T>) -> anyhow::Result<T> {
+    let mut last = None;
+    for attempt in 0..4 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+        match op() {
+            Ok(v) => return Ok(v),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(last.expect("at least one attempt"))
 }
 
 /// Store `live` as `a`'s session unless it belongs to another Riot account.
@@ -328,6 +351,24 @@ mod tests {
         r.sw.switch_to(&r.b, None).unwrap();
         let f = file(&r);
         assert_eq!(f.get(&r.a).unwrap().session, s("A1"), "A keeps its own session");
+    }
+
+    #[test]
+    fn relogin_request_lets_a_different_riot_account_replace_the_slot() {
+        let r = rig();
+        let mut f = file(&r);
+        let c = f.add("C", None, None).unwrap();
+        r.sw.store().save(&f).unwrap();
+        r.sw.switch_to(&c, None).unwrap();
+        r.client.0.borrow_mut().live = owned("WRONG", "P-A"); // signed into the wrong account first
+        assert!(r.sw.capture_if_new().unwrap());
+        r.sw.switch_to(&c, None).unwrap();
+        r.sw.mark_needs_relogin(&c).unwrap(); // user: "sign in again"
+        r.client.0.borrow_mut().live = owned("RIGHT", "P-C");
+        assert!(r.sw.capture_if_new().unwrap());
+        let f = file(&r);
+        assert_eq!(f.get(&c).unwrap().riot_sub.as_deref(), Some("P-C"));
+        assert_eq!(f.get(&c).unwrap().session, owned("RIGHT", "P-C"));
     }
 
     #[test]
