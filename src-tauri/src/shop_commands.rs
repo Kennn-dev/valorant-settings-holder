@@ -24,21 +24,29 @@ fn language(st: &AppState) -> &'static str {
     }
 }
 
-/// Cached catalogue in the current language, fetched when `should_fetch`
-/// says so. Network errors keep the old one (names then show as "?").
+fn catalog_path(st: &AppState, lang: &str) -> std::path::PathBuf {
+    st.paths.skin_catalog.with_file_name(format!("skin-catalog-{lang}.json"))
+}
+
+/// Cached catalogue for the current language (one file per language), fetched
+/// when `should_fetch` says so. Network errors keep the old one (names then
+/// show as "?") and wait 5 minutes before the next attempt.
 fn catalog(st: &AppState, need_ids: &[String]) -> Option<Catalog> {
     let lang = language(st);
-    let cached = Catalog::load(&st.paths.skin_catalog).filter(|c| c.language == lang);
-    let tried = *st.catalog_tried.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if !should_fetch(cached.as_ref(), lang, need_ids, tried) {
-        return cached;
-    }
-    if cached.is_some() {
-        *st.catalog_tried.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = true;
+    let path = catalog_path(st, lang);
+    let cached = Catalog::load(&path).filter(|c| c.language == lang);
+    let now = Utc::now();
+    {
+        let mut gates = st.catalog_gate.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let gate = gates.entry(lang.to_string()).or_default();
+        if !should_fetch(cached.as_ref(), lang, need_ids, gate, now) {
+            return cached;
+        }
+        gate.record(cached.as_ref(), now);
     }
     match fetch_catalog(lang) {
         Ok(c) => {
-            let _ = c.save(&st.paths.skin_catalog);
+            let _ = c.save(&path);
             Some(c)
         }
         Err(e) => {

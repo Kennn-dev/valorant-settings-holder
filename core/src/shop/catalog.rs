@@ -1,6 +1,7 @@
 //! Skin names, icons and content tiers from valorant-api.com (public, no
 //! auth), cached on disk (`skin-catalog.json`) per game version and language.
 use anyhow::Context;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
@@ -127,14 +128,39 @@ impl Catalog {
     }
 }
 
-/// Download a new catalogue? Always when missing, older shape or another
-/// language; for unknown skin ids only once per app run (valorant-api.com can
-/// lag a patch, and every refetch is a full download).
-pub fn should_fetch(cached: Option<&Catalog>, language: &str, need_ids: &[String], tried_this_run: bool) -> bool {
+/// Wait this long after a failed download before trying again.
+pub const RETRY_AFTER_SECS: i64 = 300;
+
+/// Download attempts this app run, for one language.
+#[derive(Default, Clone, Debug)]
+pub struct FetchGate {
+    last_attempt: Option<DateTime<Utc>>,
+    /// A refetch for unknown skin ids already happened this run.
+    tried_missing: bool,
+}
+
+impl FetchGate {
+    /// Note an attempt; `had` is the usable catalogue we already had (if any).
+    pub fn record(&mut self, had: Option<&Catalog>, now: DateTime<Utc>) {
+        self.last_attempt = Some(now);
+        if had.is_some() {
+            self.tried_missing = true;
+        }
+    }
+}
+
+/// Download a new catalogue? Never within 5 minutes of the last attempt.
+/// Otherwise always when missing or older shape; for unknown skin ids only
+/// once per app run (valorant-api.com can lag a patch, and every download is
+/// several MB).
+pub fn should_fetch(cached: Option<&Catalog>, language: &str, need_ids: &[String], gate: &FetchGate, now: DateTime<Utc>) -> bool {
+    if gate.last_attempt.is_some_and(|t| (now - t).num_seconds() < RETRY_AFTER_SECS) {
+        return false;
+    }
     match cached {
         None => true,
         Some(c) if c.language != language || c.schema < CATALOG_SCHEMA => true,
-        Some(c) => !tried_this_run && need_ids.iter().any(|id| c.info(id).is_none()),
+        Some(c) => !gate.tried_missing && need_ids.iter().any(|id| c.info(id).is_none()),
     }
 }
 
@@ -145,7 +171,11 @@ pub struct GameVersion {
 }
 
 pub(crate) fn http() -> anyhow::Result<reqwest::blocking::Client> {
-    Ok(reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(10)).build()?)
+    http_with(10)
+}
+
+fn http_with(secs: u64) -> anyhow::Result<reqwest::blocking::Client> {
+    Ok(reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(secs)).build()?)
 }
 
 /// Current game client version (also needed by the store request).
@@ -154,8 +184,9 @@ pub fn fetch_version() -> anyhow::Result<String> {
     Ok(v.data.riot_client_version)
 }
 
+/// The skin list is several MB: a slow line needs more than the API timeout.
 fn get_text(path: &str) -> anyhow::Result<String> {
-    Ok(http()?.get(format!("{API}{path}")).send()?.error_for_status()?.text()?)
+    Ok(http_with(60)?.get(format!("{API}{path}")).send()?.error_for_status()?.text()?)
 }
 
 /// `language`: "vi-VN" or "en-US".
@@ -218,23 +249,39 @@ mod tests {
         assert!(c.tier_of("bbb-2").is_none());
     }
 
+    fn t(s: &str) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&chrono::Utc)
+    }
+
     #[test]
     fn refetch_missing_skins_only_once() {
         let c = cat();
+        let now = t("2026-12-11T10:00:00Z");
         let known = ["aaa-1".to_string()];
         let unknown = ["zzz".to_string()];
-        assert!(should_fetch(None, "vi-VN", &known, true), "no catalogue: always");
-        assert!(should_fetch(Some(&c), "en-US", &known, true), "other language: always");
-        assert!(!should_fetch(Some(&c), "vi-VN", &known, false));
-        assert!(should_fetch(Some(&c), "vi-VN", &unknown, false));
-        assert!(!should_fetch(Some(&c), "vi-VN", &unknown, true), "already tried this run");
+        let fresh = FetchGate::default();
+        assert!(should_fetch(None, "vi-VN", &known, &fresh, now), "no catalogue");
+        assert!(should_fetch(Some(&c), "en-US", &known, &fresh, now), "other language");
+        assert!(!should_fetch(Some(&c), "vi-VN", &known, &fresh, now));
+        assert!(should_fetch(Some(&c), "vi-VN", &unknown, &fresh, now));
+        let mut g = FetchGate::default();
+        g.record(Some(&c), t("2026-12-11T09:00:00Z"));
+        assert!(!should_fetch(Some(&c), "vi-VN", &unknown, &g, now), "already tried this run");
+    }
+
+    #[test]
+    fn failed_download_backs_off_five_minutes() {
+        let mut g = FetchGate::default();
+        g.record(None, t("2026-12-11T10:00:00Z"));
+        assert!(!should_fetch(None, "vi-VN", &[], &g, t("2026-12-11T10:04:00Z")));
+        assert!(should_fetch(None, "vi-VN", &[], &g, t("2026-12-11T10:05:01Z")));
     }
 
     #[test]
     fn old_catalogue_without_tiers_is_refetched() {
         let mut c = cat();
         c.schema = 0;
-        assert!(should_fetch(Some(&c), "vi-VN", &["aaa-1".to_string()], true));
+        assert!(should_fetch(Some(&c), "vi-VN", &["aaa-1".to_string()], &FetchGate::default(), t("2026-12-11T10:00:00Z")));
         let old: Catalog = serde_json::from_str(r#"{"version":"v","language":"vi-VN","skins":{"x":{"name":"n","icon":null}}}"#).unwrap();
         assert_eq!(old.schema, 0);
     }

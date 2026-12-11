@@ -131,6 +131,9 @@ fn step<T>(r: reqwest::Result<T>, name: &str) -> anyhow::Result<T> {
 impl ShopApi for HttpShopApi {
     fn read(&self, refresh: &str) -> Result<ShopRead, ShopApiError> {
         let c = http()?;
+        // Before the session is spent: if valorant-api.com is down, stop here
+        // instead of burning a rotation on a read that can't finish.
+        let version = fetch_version()?;
         let resp = step(
             c.post("https://auth.riotgames.com/token")
                 .header("User-Agent", AUTH_UA)
@@ -166,7 +169,6 @@ impl ShopApi for HttpShopApi {
             .json()
             .map_err(|_| anyhow!("entitlements format"))?;
             let puuid = subject_of_jwt(&id_token)?;
-            let version = fetch_version()?;
             let platform = base64::engine::general_purpose::STANDARD.encode(PLATFORM_JSON);
             let body = step(
                 step(

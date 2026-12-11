@@ -29,8 +29,8 @@ pub struct AppState {
     pub shop_api: HttpShopApi,
     /// Serializes `shop-cache.json` read-modify-write.
     pub shop_cache: Mutex<()>,
-    /// A catalogue refetch for unknown skins was already tried this run.
-    pub catalog_tried: Mutex<bool>,
+    /// Skin catalogue download attempts this run, per language.
+    pub catalog_gate: Mutex<std::collections::HashMap<String, carrier_core::shop::catalog::FetchGate>>,
     /// Accounts whose shop is being read right now (session mid-rotation):
     /// switching, adding and signing out wait until it is done.
     pub rotating: Mutex<std::collections::HashSet<String>>,
@@ -71,7 +71,7 @@ pub fn build() -> Shared {
         log: RotatingLog::new(paths.logs_dir.clone()),
         shop_api: HttpShopApi,
         shop_cache: Mutex::new(()),
-        catalog_tried: Mutex::new(false),
+        catalog_gate: Mutex::new(Default::default()),
         rotating: Mutex::new(Default::default()),
         paths,
     })
