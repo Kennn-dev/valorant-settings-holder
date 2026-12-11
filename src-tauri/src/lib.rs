@@ -124,6 +124,16 @@ fn quit_flow(app: AppHandle, shared: Shared) {
 pub fn run() {
     let shared = app_state::build();
     tauri::Builder::default()
+        // Must be first: a second launch (e.g. desktop icon while the app hides
+        // in the tray) only brings this window back. Two copies would race on
+        // accounts.dat and on rotating shop sessions.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())

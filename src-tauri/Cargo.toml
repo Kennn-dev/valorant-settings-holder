@@ -26,6 +26,7 @@ tauri-plugin-notification = "2"
 tauri-plugin-dialog = "2"
 anyhow = "1"
 tauri-plugin-clipboard-manager = "2"
+tauri-plugin-single-instance = "2"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 tauri-plugin-updater = "2"
