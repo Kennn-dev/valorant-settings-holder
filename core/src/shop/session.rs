@@ -5,13 +5,14 @@ use anyhow::anyhow;
 
 const SECTION: &str = "riot-client:";
 const KEY: &str = "refresh_token:";
+const ID_KEY: &str = "id_token:";
 
 fn indent(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
 
-/// Index of the `refresh_token:` line nested under `riot-client:`.
-fn find_line(lines: &[&str]) -> Option<usize> {
+/// Index of the `key` line nested under `riot-client:`.
+fn find_key(lines: &[&str], key: &str) -> Option<usize> {
     let mut section: Option<usize> = None;
     for (i, l) in lines.iter().enumerate() {
         let t = l.trim_start();
@@ -21,7 +22,7 @@ fn find_line(lines: &[&str]) -> Option<usize> {
         if let Some(ind) = section {
             if indent(l) <= ind {
                 section = None;
-            } else if t.starts_with(KEY) {
+            } else if t.starts_with(key) {
                 return Some(i);
             }
         }
@@ -30,6 +31,29 @@ fn find_line(lines: &[&str]) -> Option<usize> {
         }
     }
     None
+}
+
+fn find_line(lines: &[&str]) -> Option<usize> {
+    find_key(lines, KEY)
+}
+
+fn value_of(yaml: &str, key: &str) -> Option<String> {
+    let lines: Vec<&str> = yaml.split('\n').collect();
+    let i = find_key(&lines, key)?;
+    let v = lines[i].trim_start()[key.len()..].trim();
+    let (inner, _) = unquote(v);
+    (!inner.is_empty()).then(|| inner.to_string())
+}
+
+/// A real "Stay signed in" session (Riot can write the file before login
+/// or without the box ticked; those have no refresh value).
+pub fn is_session(yaml: &str) -> bool {
+    refresh_of(yaml).is_some()
+}
+
+/// Riot account id (`sub`) of the session, when its id token is readable.
+pub fn owner_of(yaml: &str) -> Option<String> {
+    crate::shop::api::subject_of_jwt(&value_of(yaml, ID_KEY)?).ok()
 }
 
 fn unquote(v: &str) -> (&str, &str) {
@@ -42,11 +66,7 @@ fn unquote(v: &str) -> (&str, &str) {
 }
 
 pub fn refresh_of(yaml: &str) -> Option<String> {
-    let lines: Vec<&str> = yaml.split('\n').collect();
-    let i = find_line(&lines)?;
-    let v = lines[i].trim_start()[KEY.len()..].trim();
-    let (inner, _) = unquote(v);
-    (!inner.is_empty()).then(|| inner.to_string())
+    value_of(yaml, KEY)
 }
 
 pub fn with_refresh(yaml: &str, new: &str) -> anyhow::Result<String> {

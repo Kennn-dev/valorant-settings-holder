@@ -3,6 +3,7 @@
 use crate::accounts::{AccountStore, AccountsFile};
 use crate::riot_client::{Game, RiotClientControl};
 use crate::vault::Vault;
+use crate::shop::session::{is_session, owner_of};
 use anyhow::anyhow;
 
 #[derive(Debug, thiserror::Error)]
@@ -48,19 +49,21 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
     }
 
     /// Live session → active account (Riot refreshes it while running).
+    /// A file that is not a session counts as none; a session that belongs
+    /// to another Riot account is never stored, and the active mark is
+    /// dropped because Riot Client no longer holds this account.
     fn save_back(&self, f: &mut AccountsFile) -> anyhow::Result<()> {
         let Some(active) = f.active_id.clone() else { return Ok(()) };
-        let live = self.client.read_session()?;
-        if let Some(a) = f.get_mut(&active) {
-            match live {
-                Some(s) => {
-                    a.session = Some(s);
-                    a.session_saved_at = Some(now());
-                    a.needs_relogin = false;
+        let live = self.client.read_session()?.filter(|s| is_session(s));
+        let Some(a) = f.get_mut(&active) else { return Ok(()) };
+        match live {
+            Some(s) => {
+                if !store_live(a, s) {
+                    f.active_id = None;
                 }
-                None if a.session.is_some() => a.needs_relogin = true,
-                None => {}
             }
+            None if a.session.is_some() => a.needs_relogin = true,
+            None => {}
         }
         Ok(())
     }
@@ -122,11 +125,10 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
         if !f.accounts.is_empty() {
             return Err(anyhow!("Đã có acc trong danh sách — dùng + Thêm acc"));
         }
-        let Some(live) = self.client.read_session()? else { return Ok(None) };
+        let Some(live) = self.client.read_session()?.filter(|s| is_session(s)) else { return Ok(None) };
         let id = f.add(label, None, None)?;
         if let Some(a) = f.get_mut(&id) {
-            a.session = Some(live);
-            a.session_saved_at = Some(now());
+            store_live(a, live);
         }
         f.active_id = Some(id.clone());
         self.store.save(&f)?;
@@ -141,19 +143,22 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
         if a.session.is_some() && !a.needs_relogin {
             return Ok(false);
         }
-        let Some(live) = self.client.read_session()? else { return Ok(false) };
+        let Some(live) = self.client.read_session()?.filter(|s| is_session(s)) else { return Ok(false) };
         // Same file as the one we saved: Riot hasn't written a new session yet
         // (e.g. the user just reported the saved one as expired).
         if a.session.as_deref() == Some(live.as_str()) {
             return Ok(false);
         }
-        if let Some(a) = f.get_mut(&active) {
-            a.session = Some(live);
-            a.session_saved_at = Some(now());
-            a.needs_relogin = false;
+        let stored = match f.get_mut(&active) {
+            Some(a) => store_live(a, live),
+            None => return Ok(false),
+        };
+        if !stored {
+            // Riot is signed into a different account than this one.
+            f.active_id = None;
         }
         self.store.save(&f)?;
-        Ok(true)
+        Ok(stored)
     }
 
     /// Run one session rotation for `id` (v3 shop). The active account's live
@@ -185,6 +190,9 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
         let mut changed = is_active;
         if let Some(a) = file.get_mut(id) {
             if let Some(new) = &rotated.new_session {
+                if a.riot_sub.is_none() {
+                    a.riot_sub = owner_of(new);
+                }
                 a.session = Some(new.clone());
                 a.session_saved_at = Some(now());
                 a.needs_relogin = false;
@@ -219,6 +227,24 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
     }
 }
 
+/// Store `live` as `a`'s session unless it belongs to another Riot account.
+/// Returns false (and changes nothing) on an owner mismatch.
+fn store_live(a: &mut crate::accounts::Account, live: String) -> bool {
+    let owner = owner_of(&live);
+    if let (Some(known), Some(o)) = (&a.riot_sub, &owner) {
+        if known != o {
+            return false;
+        }
+    }
+    if owner.is_some() {
+        a.riot_sub = owner;
+    }
+    a.session = Some(live);
+    a.session_saved_at = Some(now());
+    a.needs_relogin = false;
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,14 +267,72 @@ mod tests {
         let mut f = AccountsFile::default();
         let a = f.add("A", None, None).unwrap();
         let b = f.add("B", None, None).unwrap();
-        f.get_mut(&a).unwrap().session = Some("A1".into());
-        f.get_mut(&b).unwrap().session = Some("B1".into());
+        f.get_mut(&a).unwrap().session = s("A1");
+        f.get_mut(&b).unwrap().session = s("B1");
         f.active_id = Some(a.clone());
         AccountStore::new(path.clone(), XorVault).save(&f).unwrap();
         let client = FakeClient::default();
-        client.0.borrow_mut().live = Some("A2".into());
+        client.0.borrow_mut().live = s("A2");
         let sw = Switcher::new(client.clone(), AccountStore::new(path, XorVault));
         R { client, _dir: dir, sw, a, b }
+    }
+
+    /// A session file whose refresh value is `tag` (owner unknown).
+    fn s(tag: &str) -> Option<String> {
+        Some(format!("riot-client:\n  refresh_token: \"{tag}\"\n"))
+    }
+
+    /// A session file owned by Riot account `sub`.
+    fn owned(tag: &str, sub: &str) -> Option<String> {
+        use base64::Engine;
+        let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("{{\"sub\":\"{sub}\"}}"));
+        Some(format!("riot-client:\n  id_token: \"e30.{payload}.x\"\n  refresh_token: \"{tag}\"\n"))
+    }
+
+    #[test]
+    fn capture_ignores_file_without_refresh() {
+        let r = rig();
+        let mut f = file(&r);
+        let c = f.add("C", None, None).unwrap();
+        r.sw.store().save(&f).unwrap();
+        r.sw.switch_to(&c, None).unwrap();
+        r.client.0.borrow_mut().live = Some("not-signed-in: true\n".into());
+        assert!(!r.sw.capture_if_new().unwrap());
+        assert_eq!(file(&r).get(&c).unwrap().session, None);
+    }
+
+    #[test]
+    fn capture_records_owner() {
+        let r = rig();
+        let mut f = file(&r);
+        let c = f.add("C", None, None).unwrap();
+        r.sw.store().save(&f).unwrap();
+        r.sw.switch_to(&c, None).unwrap();
+        r.client.0.borrow_mut().live = owned("C1", "P-C");
+        assert!(r.sw.capture_if_new().unwrap());
+        assert_eq!(file(&r).get(&c).unwrap().riot_sub.as_deref(), Some("P-C"));
+    }
+
+    #[test]
+    fn save_back_refuses_other_accounts_session() {
+        let r = rig();
+        let mut f = file(&r);
+        f.get_mut(&r.a).unwrap().riot_sub = Some("P-A".into());
+        r.sw.store().save(&f).unwrap();
+        // User signed into B inside Riot while the app thinks A is active.
+        r.client.0.borrow_mut().live = owned("B-LIVE", "P-B");
+        r.sw.switch_to(&r.b, None).unwrap();
+        let f = file(&r);
+        assert_eq!(f.get(&r.a).unwrap().session, s("A1"), "A keeps its own session");
+    }
+
+    #[test]
+    fn import_ignores_file_without_refresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let client = FakeClient::default();
+        client.0.borrow_mut().live = Some("not-signed-in: true\n".into());
+        let sw = Switcher::new(client, AccountStore::new(dir.path().join("accounts.dat"), XorVault));
+        assert_eq!(sw.import_current("Me").unwrap(), None);
     }
 
     fn file(r: &R) -> AccountsFile {
@@ -260,8 +344,8 @@ mod tests {
         let r = rig();
         r.sw.switch_to(&r.b, Some(Game::Valorant)).unwrap();
         let f = file(&r);
-        assert_eq!(f.get(&r.a).unwrap().session.as_deref(), Some("A2"));
-        assert_eq!(r.client.0.borrow().live.as_deref(), Some("B1"));
+        assert_eq!(f.get(&r.a).unwrap().session.as_deref(), Some(s("A2").unwrap().as_str()));
+        assert_eq!(r.client.0.borrow().live.as_deref(), Some(s("B1").unwrap().as_str()));
         assert_eq!(r.client.0.borrow().calls, vec!["stop", "write", "start:Some(Valorant)"]);
         assert_eq!(f.active_id.as_deref(), Some(r.b.as_str()));
     }
@@ -316,7 +400,7 @@ mod tests {
         r.sw.logout().unwrap();
         let f = file(&r);
         assert_eq!(f.active_id, None);
-        assert_eq!(f.get(&r.a).unwrap().session.as_deref(), Some("A2"));
+        assert_eq!(f.get(&r.a).unwrap().session.as_deref(), Some(s("A2").unwrap().as_str()));
         assert_eq!(r.client.0.borrow().live, None);
         assert_eq!(r.client.0.borrow().calls, vec!["stop", "remove", "start:None"]);
     }
@@ -327,7 +411,7 @@ mod tests {
         r.sw.store().save(&AccountsFile::default()).unwrap();
         let id = r.sw.import_current("Nhat").unwrap().unwrap();
         let f = file(&r);
-        assert_eq!(f.get(&id).unwrap().session.as_deref(), Some("A2"));
+        assert_eq!(f.get(&id).unwrap().session.as_deref(), Some(s("A2").unwrap().as_str()));
         assert_eq!(f.active_id.as_deref(), Some(id.as_str()));
     }
 
@@ -347,10 +431,10 @@ mod tests {
         r.sw.store().save(&f).unwrap();
         r.sw.switch_to(&c, None).unwrap();
         assert!(!r.sw.capture_if_new().unwrap());
-        r.client.0.borrow_mut().live = Some("C1".into());
+        r.client.0.borrow_mut().live = s("C1");
         assert!(r.sw.capture_if_new().unwrap());
         assert!(!r.sw.capture_if_new().unwrap());
-        assert_eq!(file(&r).get(&c).unwrap().session.as_deref(), Some("C1"));
+        assert_eq!(file(&r).get(&c).unwrap().session.as_deref(), Some(s("C1").unwrap().as_str()));
     }
 
     #[test]
@@ -360,7 +444,7 @@ mod tests {
         let f = file(&r);
         assert_eq!(f.active_id.as_deref(), Some(id.as_str()));
         assert_eq!(r.client.0.borrow().live, None);
-        assert_eq!(f.get(&r.a).unwrap().session.as_deref(), Some("A2"));
+        assert_eq!(f.get(&r.a).unwrap().session.as_deref(), Some(s("A2").unwrap().as_str()));
     }
 
     #[test]
@@ -370,11 +454,11 @@ mod tests {
         r.sw.mark_needs_relogin(&r.b).unwrap();
         assert!(!r.sw.capture_if_new().unwrap());
         assert!(file(&r).get(&r.b).unwrap().needs_relogin);
-        r.client.0.borrow_mut().live = Some("B-fresh".into());
+        r.client.0.borrow_mut().live = s("B-fresh");
         assert!(r.sw.capture_if_new().unwrap());
         let f = file(&r);
         assert!(!f.get(&r.b).unwrap().needs_relogin);
-        assert_eq!(f.get(&r.b).unwrap().session.as_deref(), Some("B-fresh"));
+        assert_eq!(f.get(&r.b).unwrap().session.as_deref(), Some(s("B-fresh").unwrap().as_str()));
     }
 
     #[test]
@@ -383,13 +467,13 @@ mod tests {
         r.client.0.borrow_mut().fail_write = true;
         assert!(r.sw.switch_to(&r.b, None).is_err());
         let f = file(&r);
-        assert_eq!(f.get(&r.a).unwrap().session.as_deref(), Some("A2"));
+        assert_eq!(f.get(&r.a).unwrap().session.as_deref(), Some(s("A2").unwrap().as_str()));
         assert_eq!(f.active_id, None);
         // A later switch must not file whatever is live under A.
         r.client.0.borrow_mut().fail_write = false;
-        r.client.0.borrow_mut().live = Some("junk".into());
+        r.client.0.borrow_mut().live = s("junk");
         r.sw.switch_to(&r.a, None).unwrap();
-        assert_eq!(file(&r).get(&r.a).unwrap().session.as_deref(), Some("A2"));
+        assert_eq!(file(&r).get(&r.a).unwrap().session.as_deref(), Some(s("A2").unwrap().as_str()));
     }
 
     #[test]

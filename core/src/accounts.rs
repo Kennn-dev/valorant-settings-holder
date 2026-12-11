@@ -19,6 +19,10 @@ pub struct Account {
     pub session: Option<String>,
     pub session_saved_at: Option<String>,
     pub needs_relogin: bool,
+    /// Riot account id (`sub`) the saved session belongs to, once known.
+    /// Guards against filing another account's session under this one.
+    #[serde(default)]
+    pub riot_sub: Option<String>,
 }
 
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -85,6 +89,7 @@ impl AccountsFile {
             session: None,
             session_saved_at: None,
             needs_relogin: false,
+            riot_sub: None,
         });
         Ok(id)
     }
