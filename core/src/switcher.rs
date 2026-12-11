@@ -3,6 +3,7 @@
 use crate::accounts::{AccountStore, AccountsFile};
 use crate::riot_client::{Game, RiotClientControl};
 use crate::vault::Vault;
+use crate::shop::reader::{Rotated, ShopError, Ticket};
 use crate::shop::session::{is_session, owner_of};
 use anyhow::anyhow;
 
@@ -161,33 +162,41 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
         Ok(stored)
     }
 
-    /// Run one session rotation for `id` (v3 shop). The active account's live
-    /// session is saved back first; a new session from `f` is stored in the
-    /// vault and, for the active account, written to Riot's file. Nothing is
-    /// saved when the vault can't be opened.
-    pub fn rotate_session<T>(
-        &self,
-        id: &str,
-        f: impl FnOnce(&str) -> crate::shop::reader::Rotated<T>,
-    ) -> Result<T, crate::shop::reader::ShopError> {
-        use crate::shop::reader::ShopError;
+    /// Shop read, step 1 (under the switcher lock): checks, optionally stops
+    /// Riot Client (never a running game), saves the active account's live
+    /// session back, and hands out the session to rotate. Nothing is saved
+    /// when the vault can't be opened.
+    pub fn begin_rotation(&self, id: &str, stop_client: bool) -> Result<Ticket, ShopError> {
         let mut file = self.load()?;
-        let is_active = file.active_id.as_deref() == Some(id);
+        let mut is_active = file.active_id.as_deref() == Some(id);
         if is_active {
-            if self.client.client_running() || self.client.running_game().is_some() {
-                return Err(ShopError::ClientRunning);
+            if self.client.running_game().is_some() {
+                return Err(ShopError::GameRunning);
+            }
+            if self.client.client_running() {
+                if !stop_client {
+                    return Err(ShopError::ClientRunning);
+                }
+                self.client.stop_client()?;
             }
             self.save_back(&mut file)?;
+            is_active = file.active_id.as_deref() == Some(id);
+            self.store.save(&file)?;
         }
         let acc = file.get(id).ok_or_else(|| anyhow!("Không tìm thấy acc"))?;
-        let Some(session) = acc.session.clone().filter(|_| !acc.needs_relogin) else {
-            if is_active {
-                self.store.save(&file)?;
-            }
-            return Err(ShopError::NoSession);
-        };
-        let rotated = f(&session);
-        let mut changed = is_active;
+        let session = acc.session.clone().filter(|_| !acc.needs_relogin).ok_or(ShopError::NoSession)?;
+        Ok(Ticket { session, is_active })
+    }
+
+    /// Shop read, step 3 (under the switcher lock): store the rotated session
+    /// (even when the read itself failed) and, for the active account, put it
+    /// in Riot's file so the next save-back can't restore the dead one.
+    pub fn finish_rotation<T>(&self, id: &str, ticket: &Ticket, rotated: Rotated<T>) -> Result<T, ShopError> {
+        let rejected = matches!(rotated.result, Err(ShopError::SessionRejected));
+        if rotated.new_session.is_none() && !rejected {
+            return rotated.result;
+        }
+        let mut file = self.load()?;
         if let Some(a) = file.get_mut(id) {
             if let Some(new) = &rotated.new_session {
                 if a.riot_sub.is_none() {
@@ -196,27 +205,22 @@ impl<C: RiotClientControl, V: Vault> Switcher<C, V> {
                 a.session = Some(new.clone());
                 a.session_saved_at = Some(now());
                 a.needs_relogin = false;
-                changed = true;
             }
-            if matches!(rotated.result, Err(ShopError::SessionRejected)) {
+            if rejected {
                 a.needs_relogin = true;
-                changed = true;
             }
         }
-        if is_active {
+        let still_active = ticket.is_active && file.active_id.as_deref() == Some(id);
+        if still_active {
             if let Some(new) = &rotated.new_session {
-                // Riot's file must match the vault, or the next save-back would
-                // copy the dead old session over the new one. If it can't be
-                // written, forget which account is "in" Riot Client: the next
-                // switch to this account writes the vault's session.
+                // If Riot's file can't be written, forget which account is "in"
+                // Riot Client: the next switch writes the vault's session.
                 if self.client.write_session(new).is_err() {
                     file.active_id = None;
                 }
             }
         }
-        if changed {
-            self.store.save(&file)?;
-        }
+        self.store.save(&file)?;
         rotated.result
     }
 

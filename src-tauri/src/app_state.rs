@@ -31,6 +31,9 @@ pub struct AppState {
     pub shop_cache: Mutex<()>,
     /// A catalogue refetch for unknown skins was already tried this run.
     pub catalog_tried: Mutex<bool>,
+    /// Accounts whose shop is being read right now (session mid-rotation):
+    /// switching, adding and signing out wait until it is done.
+    pub rotating: Mutex<std::collections::HashSet<String>>,
 }
 
 pub type Shared = Arc<AppState>;
@@ -69,6 +72,7 @@ pub fn build() -> Shared {
         shop_api: HttpShopApi,
         shop_cache: Mutex::new(()),
         catalog_tried: Mutex::new(false),
+        rotating: Mutex::new(Default::default()),
         paths,
     })
 }

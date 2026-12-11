@@ -209,6 +209,7 @@ pub async fn add_account(
 ) -> Result<String, UiError> {
     let st = state.inner().clone();
     spawn(move || {
+        crate::shop_commands::ensure_not_rotating(&st)?;
         restore_first(&st, false)?;
         let res = st.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).begin_add(&label, username, password);
         res.map_err(|e| switch_err(&st, "add_account", e))
@@ -220,6 +221,7 @@ pub async fn add_account(
 pub async fn logout_riot(state: State<'_, Shared>) -> Result<(), UiError> {
     let st = state.inner().clone();
     spawn(move || {
+        crate::shop_commands::ensure_not_rotating(&st)?;
         restore_first(&st, false)?;
         let res = st.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).logout();
         res.map_err(|e| switch_err(&st, "logout", e))
@@ -268,6 +270,7 @@ pub async fn switch_account(
 ) -> Result<(), UiError> {
     let st = state.inner().clone();
     spawn(move || {
+        crate::shop_commands::ensure_not_rotating(&st)?;
         restore_first(&st, force_without_restore)?;
         let cfg = st.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let launch = match cfg.after_login {

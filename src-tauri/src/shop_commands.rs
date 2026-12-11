@@ -74,16 +74,53 @@ pub async fn shop_list(state: State<'_, Shared>) -> Result<ShopList, UiError> {
     spawn(move || list(&st).map_err(|e| ui_error(&st, "shop_list", error_kind(&e), &e))).await
 }
 
+fn busy() -> UiError {
+    UiError { kind: "shopBusy".into(), message: String::new(), details: String::new() }
+}
+
+/// Refuse while a shop read holds an account's session mid-rotation.
+pub(crate) fn ensure_not_rotating(st: &AppState) -> Result<(), UiError> {
+    if st.rotating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty() {
+        Ok(())
+    } else {
+        Err(busy())
+    }
+}
+
+/// Marks an account as mid-rotation until dropped.
+struct Rotating<'a> {
+    st: &'a AppState,
+    id: String,
+}
+
+impl<'a> Rotating<'a> {
+    fn start(st: &'a AppState, id: &str) -> Option<Self> {
+        let fresh = st.rotating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(id.to_string());
+        fresh.then(|| Rotating { st, id: id.to_string() })
+    }
+}
+
+impl Drop for Rotating<'_> {
+    fn drop(&mut self) {
+        self.st.rotating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.id);
+    }
+}
+
 /// Reads one account's shop now. A rejected or missing session is not an
-/// error: the returned view says "needsRelogin"/"never".
+/// error: the returned view says "needsRelogin"/"never". `stop_client`: the
+/// user chose "close Riot Client and read" for the active account.
 #[tauri::command]
-pub async fn shop_refresh(app: AppHandle, state: State<'_, Shared>, id: String) -> Result<ShopView, UiError> {
+pub async fn shop_refresh(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    id: String,
+    stop_client: Option<bool>,
+) -> Result<ShopView, UiError> {
     let st = state.inner().clone();
     spawn(move || {
-        // Bind first: the switcher lock must be released before ui_error.
         let res = {
-            let sw = st.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            read_shop(&*sw, &st.shop_api, &id)
+            let Some(_rotating) = Rotating::start(&st, &id) else { return Err(busy()) };
+            read_shop(&st.switcher, &st.shop_api, &id, stop_client.unwrap_or(false))
         };
         match res {
             Ok(offers) => {
@@ -96,6 +133,9 @@ pub async fn shop_refresh(app: AppHandle, state: State<'_, Shared>, id: String) 
             }
             Err(ShopError::NoSession) | Err(ShopError::SessionRejected) => {
                 let _ = app.emit("accounts-changed", ());
+            }
+            Err(ShopError::GameRunning) => {
+                return Err(UiError { kind: "gameRunningShop".into(), message: String::new(), details: String::new() })
             }
             Err(ShopError::ClientRunning) => {
                 return Err(UiError { kind: "clientRunning".into(), message: String::new(), details: String::new() })

@@ -155,7 +155,9 @@ impl crate::riot_client::RiotClientControl for FakeClient {
         if self.0.borrow().fail_stop {
             anyhow::bail!("Không tắt được Riot Client");
         }
-        self.0.borrow_mut().calls.push("stop".into());
+        let mut st = self.0.borrow_mut();
+        st.calls.push("stop".into());
+        st.client_running = false;
         Ok(())
     }
     fn start_client(&self, launch: Option<crate::riot_client::Game>) -> anyhow::Result<()> {
