@@ -84,7 +84,7 @@
   "shop.reloginBtn": "Đăng nhập lại",
   "shop.empty": "Chưa có acc nào. Thêm acc và đăng nhập một lần để xem shop mỗi ngày.",
   "shop.note": "Dùng phiên đã lưu của từng acc, không cần mở game.",
-  "shop.clientRunning": "Riot Client đang mở với acc này — tắt nó để đọc shop mới.",
+  "shop.clientRunning": "Riot Client vẫn chạy ngầm với acc này (đóng cửa sổ Riot chỉ ẩn nó xuống khay).",
   "shop.closeAndRead": "Tắt Riot Client và đọc shop",
   "shop.gameRunning": "Đang chơi game — shop của acc này sẽ đọc sau khi tắt game.",
   "error.kind.shopBusy": "Đang đọc shop, đợi vài giây rồi thử lại.",

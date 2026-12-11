@@ -264,7 +264,7 @@ export default function ShopTab({
                   {notes[a.accountId] === "clientRunning" && (
                     <button
                       type="button"
-                      className="btn btn-quiet btn-sm"
+                      className="btn btn-primary btn-sm"
                       disabled={busy}
                       onClick={() => void refresh([a.accountId], true)}
                     >

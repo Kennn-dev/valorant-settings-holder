@@ -59,6 +59,16 @@ fn process_names() -> Vec<String> {
     sys.processes().values().map(|p| p.name().to_string_lossy().into_owned()).collect()
 }
 
+/// Riot Client counts as running when a process that holds the session or
+/// its window is alive. The crash handler often lingers after Riot exits and
+/// holds no session, so it alone doesn't count (it is still stopped).
+pub fn client_is_running(process_names: &[String]) -> bool {
+    process_names.iter().any(|n| {
+        let n = stem(n);
+        n != "RiotClientCrashHandler" && RIOT_PROCESSES.contains(&n)
+    })
+}
+
 fn stem(name: &str) -> &str {
     name.strip_suffix(".exe").or_else(|| name.strip_suffix(".EXE")).unwrap_or(name)
 }
@@ -67,15 +77,11 @@ impl WindowsRiotClient {
     fn session_path(&self) -> PathBuf {
         self.data_dir.join(SESSION_FILE)
     }
-
-    fn riot_running() -> bool {
-        process_names().iter().any(|n| RIOT_PROCESSES.contains(&stem(n)))
-    }
 }
 
 impl RiotClientControl for WindowsRiotClient {
     fn client_running(&self) -> bool {
-        Self::riot_running()
+        client_is_running(&process_names())
     }
 
     fn running_game(&self) -> Option<Game> {
@@ -110,7 +116,7 @@ impl RiotClientControl for WindowsRiotClient {
         }
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(10) {
-            if !Self::riot_running() {
+            if !client_is_running(&process_names()) {
                 return Ok(());
             }
             std::thread::sleep(Duration::from_millis(300));
@@ -158,6 +164,13 @@ impl RiotClientControl for WindowsRiotClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crash_handler_alone_is_not_a_running_client() {
+        assert!(!client_is_running(&["RiotClientCrashHandler.exe".into(), "explorer.exe".into()]));
+        assert!(client_is_running(&["RiotClientServices.exe".into()]));
+        assert!(client_is_running(&["Riot Client.exe".into()]));
+    }
 
     #[test]
     fn launch_args_per_game() {
