@@ -49,7 +49,7 @@ describe("ShopTab", () => {
     api.shopRefresh.mockResolvedValue(view({ accountId: "b", label: "Bạn A" }));
     renderTab();
     await waitFor(() => expect(api.shopRefresh).toHaveBeenCalledTimes(1));
-    expect(api.shopRefresh).toHaveBeenCalledWith("b");
+    expect(api.shopRefresh).toHaveBeenCalledWith("b", false);
     expect(await screen.findAllByText("Prime Vandal")).toHaveLength(2);
   });
 
@@ -88,7 +88,7 @@ describe("ShopTab", () => {
     api.shopRefresh.mockResolvedValue(view({ accountId: "a" }));
     renderTab();
     await userEvent.click(await screen.findByRole("button", { name: "Làm mới tất cả" }));
-    await waitFor(() => expect(api.shopRefresh).toHaveBeenCalledWith("a"));
+    await waitFor(() => expect(api.shopRefresh).toHaveBeenCalledWith("a", false));
     expect(api.shopRefresh).toHaveBeenCalledTimes(1);
   });
 
@@ -99,11 +99,24 @@ describe("ShopTab", () => {
     expect(screen.queryByText("Đang đọc shop…")).toBeNull();
   });
 
-  it("active_account_with_riot_open_asks_to_close_it", async () => {
-    api.shopList.mockResolvedValue({ nextReset, accounts: [view({ state: "stale" })] });
-    api.shopRefresh.mockRejectedValue({ kind: "clientRunning", message: "", details: "" });
+  it("client_running_offers_close_and_read", async () => {
+    api.shopList.mockResolvedValue({ nextReset, accounts: [view({ state: "stale", offers: [] })] });
+    api.shopRefresh.mockImplementation((_id: string, stop?: boolean) =>
+      stop ? Promise.resolve(view({})) : Promise.reject({ kind: "clientRunning", message: "", details: "" }),
+    );
     renderTab();
-    expect(await screen.findByText("Đang mở Riot Client — tắt Riot Client rồi bấm Làm mới để xem shop mới của acc này.")).toBeInTheDocument();
+    const btn = await screen.findByRole("button", { name: "Tắt Riot Client và đọc shop" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.click(btn);
+    expect(api.shopRefresh).toHaveBeenLastCalledWith("a", true);
+    expect(await screen.findByText("Prime Vandal")).toBeInTheDocument();
+  });
+
+  it("game_running_shows_play_message", async () => {
+    api.shopList.mockResolvedValue({ nextReset, accounts: [view({ state: "stale", offers: [] })] });
+    api.shopRefresh.mockRejectedValue({ kind: "gameRunningShop", message: "", details: "" });
+    renderTab();
+    expect(await screen.findByText("Đang chơi game — shop của acc này sẽ đọc sau khi tắt game.")).toBeInTheDocument();
   });
 
   it("cards_scroll_under_fixed_header", async () => {

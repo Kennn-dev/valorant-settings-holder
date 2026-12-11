@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import {
   errorMessage,
   isUiError,
@@ -20,6 +14,17 @@ import ErrorNotice from "../components/ErrorNotice";
 import { IconVP } from "../components/icons";
 import { useT } from "../i18n";
 
+/** Not errors: states the user resolves (close Riot Client, finish the match). */
+type Note = "clientRunning" | "gameRunning";
+const NOTES: Record<string, Note | undefined> = {
+  clientRunning: "clientRunning",
+  gameRunningShop: "gameRunning",
+};
+
+/** Accounts being read right now. Module-wide so a remount (or React's dev
+ *  double effects) never reads — and rotates — the same session twice. */
+const inflight = new Set<string>();
+
 const readable = (v: ShopView) => v.state === "ok" || v.state === "stale";
 
 /** Tab "Shop" (spec v3): today's 4 skins for every saved account. */
@@ -33,7 +38,7 @@ export default function ShopTab({
   const [loading, setLoading] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, UiError>>({});
   const [listError, setListError] = useState<UiError | null>(null);
-  const inflight = useRef(new Set<string>());
+  const [notes, setNotes] = useState<Record<string, Note>>({});
 
   const toError = useCallback(
     (e: unknown): UiError => {
@@ -43,22 +48,20 @@ export default function ShopTab({
           message: errorMessage(e, t("error.generic")),
           details: "",
         };
-      return e.kind === "clientRunning"
-        ? { ...e, message: t("shop.clientRunning") }
-        : e;
+      return e;
     },
     [t],
   );
 
   // One account at a time: each read rotates that account's session.
   const refresh = useCallback(
-    async (ids: string[]) => {
+    async (ids: string[], stopClient = false) => {
       for (const id of ids) {
-        if (inflight.current.has(id)) continue;
-        inflight.current.add(id);
+        if (inflight.has(id)) continue;
+        inflight.add(id);
         setLoading((s) => new Set(s).add(id));
         try {
-          const v = await shopRefresh(id);
+          const v = await shopRefresh(id, stopClient);
           setList(
             (l) =>
               l && {
@@ -67,10 +70,13 @@ export default function ShopTab({
               },
           );
           setErrors(({ [id]: _, ...rest }) => rest);
+          setNotes(({ [id]: _, ...rest }) => rest);
         } catch (e) {
-          setErrors((m) => ({ ...m, [id]: toError(e) }));
+          const note = isUiError(e) ? NOTES[e.kind] : undefined;
+          if (note) setNotes((m) => ({ ...m, [id]: note }));
+          else setErrors((m) => ({ ...m, [id]: toError(e) }));
         } finally {
-          inflight.current.delete(id);
+          inflight.delete(id);
           setLoading((s) => {
             const n = new Set(s);
             n.delete(id);
@@ -195,6 +201,28 @@ export default function ShopTab({
 
               {errors[a.accountId] && (
                 <ErrorNotice error={errors[a.accountId]} />
+              )}
+
+              {notes[a.accountId] && (
+                <div className="shop-msg">
+                  <span className="muted">
+                    {t(
+                      notes[a.accountId] === "clientRunning"
+                        ? "shop.clientRunning"
+                        : "shop.gameRunning",
+                    )}
+                  </span>
+                  {notes[a.accountId] === "clientRunning" && (
+                    <button
+                      type="button"
+                      className="btn btn-quiet btn-sm"
+                      disabled={busy}
+                      onClick={() => void refresh([a.accountId], true)}
+                    >
+                      {t("shop.closeAndRead")}
+                    </button>
+                  )}
+                </div>
               )}
 
               {(a.state === "never" || a.state === "needsRelogin") && (

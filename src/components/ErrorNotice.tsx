@@ -8,7 +8,7 @@ export default function ErrorNotice({ error }: { error: UiError }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="notice notice-error" role="alert">
-      <span>{error.message}</span>
+      <span>{error.message || t(`error.kind.${error.kind}`)}</span>
       {error.details && (
         <button
           type="button"

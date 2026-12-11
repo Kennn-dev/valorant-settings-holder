@@ -84,5 +84,8 @@
   "shop.reloginBtn": "Sign in again",
   "shop.empty": "No accounts yet. Add one and sign in once to see its shop every day.",
   "shop.note": "Uses each account's saved session, no need to open the game.",
-  "shop.clientRunning": "Riot Client is open — close it, then press Refresh to see this account's new shop."
+  "shop.clientRunning": "Riot Client is open with this account — close it to read the new shop.",
+  "shop.closeAndRead": "Close Riot Client and read shop",
+  "shop.gameRunning": "Playing — this account's shop will be read after the game closes.",
+  "error.kind.shopBusy": "Reading a shop, try again in a few seconds."
 }

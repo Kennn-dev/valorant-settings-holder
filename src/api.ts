@@ -97,4 +97,4 @@ export type OfferView = { name: string; icon: string | null; costVp: number; tie
 export type ShopView = { accountId: string; label: string; state: ShopState; readAt: string | null; offers: OfferView[] };
 export type ShopList = { nextReset: string; accounts: ShopView[] };
 export const shopList = () => invoke<ShopList>("shop_list");
-export const shopRefresh = (id: string) => invoke<ShopView>("shop_refresh", { id });
+export const shopRefresh = (id: string, stopClient = false) => invoke<ShopView>("shop_refresh", { id, stopClient });
