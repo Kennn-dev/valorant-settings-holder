@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod applog;
 pub mod carrier;
 pub mod codec;
+pub mod clipboard;
 pub mod config;
 pub mod ini;
 pub mod migrate;

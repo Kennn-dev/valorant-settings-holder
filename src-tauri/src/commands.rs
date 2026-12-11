@@ -154,7 +154,11 @@ pub async fn copy_secret(app: AppHandle, state: State<'_, Shared>, id: String, f
             _ => anyhow::bail!("unknown field"),
         };
         let value = value.ok_or_else(|| anyhow::anyhow!("Chưa lưu thông tin này"))?;
-        app.clipboard().write_text(value.clone())?;
+        // Passwords skip Windows clipboard history and cloud sync.
+        let private = is_password && carrier_core::clipboard::copy_private(&value)?;
+        if !private {
+            app.clipboard().write_text(value.clone())?;
+        }
         if is_password {
             std::thread::spawn(move || {
                 std::thread::sleep(CLIPBOARD_CLEAR);
