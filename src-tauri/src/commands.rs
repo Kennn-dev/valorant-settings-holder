@@ -70,29 +70,29 @@ fn switch_err(state: &AppState, step: &str, e: SwitchError) -> UiError {
 
 #[tauri::command]
 pub async fn get_status(state: State<'_, Shared>) -> Result<Status, UiError> {
-    run(&state, "get_status", |s| Ok(s.carrier.lock().unwrap().status())).await
+    run(&state, "get_status", |s| Ok(s.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner).status())).await
 }
 
 #[tauri::command]
 pub async fn save_mine(state: State<'_, Shared>) -> Result<String, UiError> {
-    run(&state, "save_mine", |s| s.carrier.lock().unwrap().save_mine()).await
+    run(&state, "save_mine", |s| s.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner).save_mine()).await
 }
 
 #[tauri::command]
 pub async fn apply(state: State<'_, Shared>) -> Result<String, UiError> {
-    run(&state, "apply", |s| s.carrier.lock().unwrap().apply()).await
+    run(&state, "apply", |s| s.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner).apply()).await
 }
 
 #[tauri::command]
 pub async fn restore(state: State<'_, Shared>) -> Result<String, UiError> {
-    run(&state, "restore", |s| s.carrier.lock().unwrap().restore()).await
+    run(&state, "restore", |s| s.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner).restore()).await
 }
 
 // ---------- accounts ----------
 
 #[tauri::command]
 pub async fn list_accounts(state: State<'_, Shared>) -> Result<Vec<AccountView>, UiError> {
-    run(&state, "list_accounts", |s| Ok(s.switcher.lock().unwrap().store().load()?.views())).await
+    run(&state, "list_accounts", |s| Ok(s.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).store().load()?.views())).await
 }
 
 #[tauri::command]
@@ -104,7 +104,7 @@ pub async fn update_account(
     password: Option<String>,
 ) -> Result<(), UiError> {
     run(&state, "update_account", move |s| {
-        let sw = s.switcher.lock().unwrap();
+        let sw = s.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut f = sw.store().load()?;
         f.update(&id, &label, username, password)?;
         sw.store().save(&f)
@@ -115,7 +115,7 @@ pub async fn update_account(
 #[tauri::command]
 pub async fn remove_account(state: State<'_, Shared>, id: String) -> Result<(), UiError> {
     run(&state, "remove_account", move |s| {
-        let sw = s.switcher.lock().unwrap();
+        let sw = s.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut f = sw.store().load()?;
         f.remove(&id)?;
         sw.store().save(&f)
@@ -126,7 +126,7 @@ pub async fn remove_account(state: State<'_, Shared>, id: String) -> Result<(), 
 #[tauri::command]
 pub async fn set_main(state: State<'_, Shared>, id: String, main: bool) -> Result<(), UiError> {
     run(&state, "set_main", move |s| {
-        let sw = s.switcher.lock().unwrap();
+        let sw = s.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut f = sw.store().load()?;
         f.set_main(&id, main)?;
         sw.store().save(&f)
@@ -138,7 +138,7 @@ pub async fn set_main(state: State<'_, Shared>, id: String, main: bool) -> Resul
 #[tauri::command]
 pub async fn reveal_password(state: State<'_, Shared>, id: String) -> Result<Option<String>, UiError> {
     run(&state, "reveal_password", move |s| {
-        Ok(s.switcher.lock().unwrap().store().load()?.get(&id).and_then(|a| a.password.clone()))
+        Ok(s.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).store().load()?.get(&id).and_then(|a| a.password.clone()))
     })
     .await
 }
@@ -146,7 +146,7 @@ pub async fn reveal_password(state: State<'_, Shared>, id: String) -> Result<Opt
 #[tauri::command]
 pub async fn copy_secret(app: AppHandle, state: State<'_, Shared>, id: String, field: String) -> Result<(), UiError> {
     run(&state, "copy_secret", move |s| {
-        let f = s.switcher.lock().unwrap().store().load()?;
+        let f = s.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).store().load()?;
         let a = f.get(&id).ok_or_else(|| anyhow::anyhow!("Không tìm thấy acc"))?;
         let (value, is_password) = match field.as_str() {
             "username" => (a.username.clone(), false),
@@ -179,7 +179,7 @@ pub struct StartupInfo {
 #[tauri::command]
 pub async fn startup_info(state: State<'_, Shared>) -> Result<StartupInfo, UiError> {
     run(&state, "startup_info", |s| {
-        let sw = s.switcher.lock().unwrap();
+        let sw = s.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let live = sw.client().read_session()?.is_some();
         Ok(match sw.store().load() {
             Ok(f) => StartupInfo { has_live_session: live, accounts_empty: f.accounts.is_empty(), unreadable: false },
@@ -192,12 +192,12 @@ pub async fn startup_info(state: State<'_, Shared>) -> Result<StartupInfo, UiErr
 
 #[tauri::command]
 pub async fn import_current(state: State<'_, Shared>, label: String) -> Result<Option<String>, UiError> {
-    run(&state, "import_current", move |s| s.switcher.lock().unwrap().import_current(&label)).await
+    run(&state, "import_current", move |s| s.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).import_current(&label)).await
 }
 
 #[tauri::command]
 pub async fn mark_needs_relogin(state: State<'_, Shared>, id: String) -> Result<(), UiError> {
-    run(&state, "mark_needs_relogin", move |s| s.switcher.lock().unwrap().mark_needs_relogin(&id)).await
+    run(&state, "mark_needs_relogin", move |s| s.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).mark_needs_relogin(&id)).await
 }
 
 #[tauri::command]
@@ -210,7 +210,7 @@ pub async fn add_account(
     let st = state.inner().clone();
     spawn(move || {
         restore_first(&st, false)?;
-        let res = st.switcher.lock().unwrap().begin_add(&label, username, password);
+        let res = st.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).begin_add(&label, username, password);
         res.map_err(|e| switch_err(&st, "add_account", e))
     })
     .await
@@ -221,7 +221,7 @@ pub async fn logout_riot(state: State<'_, Shared>) -> Result<(), UiError> {
     let st = state.inner().clone();
     spawn(move || {
         restore_first(&st, false)?;
-        let res = st.switcher.lock().unwrap().logout();
+        let res = st.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).logout();
         res.map_err(|e| switch_err(&st, "logout", e))
     })
     .await
@@ -232,11 +232,11 @@ pub async fn logout_riot(state: State<'_, Shared>) -> Result<(), UiError> {
 fn restore_first(st: &AppState, force_without_restore: bool) -> Result<(), UiError> {
     // Bind first: the switcher lock must be released before building an error
     // (ui_error locks the switcher again to collect secrets for redaction).
-    let running = st.switcher.lock().unwrap().client().running_game();
+    let running = st.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).client().running_game();
     if let Some(g) = running {
         return Err(switch_err(st, "switch", SwitchError::GameRunning(g)));
     }
-    let carrier = st.carrier.lock().unwrap();
+    let carrier = st.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let status = carrier.status();
     if !status.can_restore {
         return Ok(());
@@ -269,16 +269,16 @@ pub async fn switch_account(
     let st = state.inner().clone();
     spawn(move || {
         restore_first(&st, force_without_restore)?;
-        let cfg = st.config.lock().unwrap().clone();
+        let cfg = st.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let launch = match cfg.after_login {
             AfterLogin::None => None,
             AfterLogin::Valorant => Some(Game::Valorant),
             AfterLogin::League => Some(Game::League),
         };
-        let res = st.switcher.lock().unwrap().switch_to(&id, launch);
+        let res = st.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).switch_to(&id, launch);
         res.map_err(|e| switch_err(&st, "switch", e))?;
         let is_main = {
-            let sw = st.switcher.lock().unwrap();
+            let sw = st.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             sw.store().load().ok().and_then(|f| f.get(&id).map(|a| a.is_main)).unwrap_or(false)
         };
         if launch == Some(Game::Valorant) && cfg.apply_settings && !is_main {
@@ -296,9 +296,9 @@ fn apply_when_ready(app: AppHandle, st: Shared) {
     // Give Riot Client time to restart so we don't read the previous session's API.
     std::thread::sleep(Duration::from_secs(5));
     while start.elapsed() < APPLY_WAIT {
-        let ready = st.carrier.lock().map(|c| c.status().can_apply).unwrap_or(false);
+        let ready = st.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner).status().can_apply;
         if ready {
-            let res = st.carrier.lock().unwrap().apply();
+            let res = st.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner).apply();
             let payload = match res {
                 Ok(name) => ApplyResult { ok: true, name: Some(name), error: None },
                 Err(e) => ApplyResult { ok: false, name: None, error: Some(ui_error(&st, "apply_after_login", "other", &e)) },
@@ -316,14 +316,14 @@ fn apply_when_ready(app: AppHandle, st: Shared) {
 
 #[tauri::command]
 pub async fn get_config(state: State<'_, Shared>) -> Result<AppConfig, UiError> {
-    run(&state, "get_config", |s| Ok(s.config.lock().unwrap().clone())).await
+    run(&state, "get_config", |s| Ok(s.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone())).await
 }
 
 #[tauri::command]
 pub async fn set_config(state: State<'_, Shared>, config: AppConfig) -> Result<(), UiError> {
     run(&state, "set_config", move |s| {
         save_config(&s.paths.config, &config)?;
-        *s.config.lock().unwrap() = config;
+        *s.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = config;
         Ok(())
     })
     .await

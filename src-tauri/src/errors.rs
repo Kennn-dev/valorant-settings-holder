@@ -15,11 +15,16 @@ pub struct UiError {
 
 /// Every password and session the app knows, for redaction.
 fn secrets(state: &AppState) -> Vec<String> {
-    let Ok(sw) = state.switcher.lock() else { return vec![] };
+    // Recover a poisoned lock: returning nothing here would leave secrets unredacted.
+    let sw = state.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let Ok(f) = sw.store().load() else { return vec![] };
+    // Also the refresh value alone, in case a message ever carries just that.
     f.accounts
         .into_iter()
-        .flat_map(|a| [a.password, a.session])
+        .flat_map(|a| {
+            let refresh = a.session.as_deref().and_then(carrier_core::shop::session::refresh_of);
+            [a.password, a.session, refresh]
+        })
         .flatten()
         .collect()
 }

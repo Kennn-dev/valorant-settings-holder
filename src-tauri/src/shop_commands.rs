@@ -18,7 +18,7 @@ pub struct ShopList {
 }
 
 fn language(st: &AppState) -> &'static str {
-    match st.config.lock().unwrap().lang {
+    match st.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).lang {
         Lang::Vi => "vi-VN",
         Lang::En => "en-US",
     }
@@ -29,12 +29,12 @@ fn language(st: &AppState) -> &'static str {
 fn catalog(st: &AppState, need_ids: &[String]) -> Option<Catalog> {
     let lang = language(st);
     let cached = Catalog::load(&st.paths.skin_catalog).filter(|c| c.language == lang);
-    let tried = *st.catalog_tried.lock().unwrap();
+    let tried = *st.catalog_tried.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if !should_fetch(cached.as_ref(), lang, need_ids, tried) {
         return cached;
     }
     if cached.is_some() {
-        *st.catalog_tried.lock().unwrap() = true;
+        *st.catalog_tried.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = true;
     }
     match fetch_catalog(lang) {
         Ok(c) => {
@@ -49,10 +49,10 @@ fn catalog(st: &AppState, need_ids: &[String]) -> Option<Catalog> {
 }
 
 fn list(st: &AppState) -> anyhow::Result<ShopList> {
-    let f = st.switcher.lock().unwrap().store().load()?;
+    let f = st.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner).store().load()?;
     let ids: Vec<String> = f.accounts.iter().map(|a| a.id.clone()).collect();
     let cache = {
-        let _guard = st.shop_cache.lock().unwrap();
+        let _guard = st.shop_cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut cache = ShopCache::load(&st.paths.shop_cache);
         let before = cache.by_account.len();
         cache.retain_accounts(&ids);
@@ -82,12 +82,12 @@ pub async fn shop_refresh(app: AppHandle, state: State<'_, Shared>, id: String) 
     spawn(move || {
         // Bind first: the switcher lock must be released before ui_error.
         let res = {
-            let sw = st.switcher.lock().unwrap();
+            let sw = st.switcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             read_shop(&*sw, &st.shop_api, &id)
         };
         match res {
             Ok(offers) => {
-                let _guard = st.shop_cache.lock().unwrap();
+                let _guard = st.shop_cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 let mut cache = ShopCache::load(&st.paths.shop_cache);
                 cache.by_account.insert(id.clone(), CachedShop { offers, read_at: Utc::now() });
                 if let Err(e) = cache.save(&st.paths.shop_cache) {

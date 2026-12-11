@@ -39,13 +39,16 @@ fn start_polling(app: AppHandle, shared: Shared) {
     std::thread::spawn(move || {
         let mut prev_game = false;
         loop {
-            let status = match shared.carrier.lock() {
-                Ok(c) => c.status(),
-                Err(_) => return,
-            };
+            // A panic elsewhere must not stop status updates for good.
+            let status = shared.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner).status();
             let _ = app.emit("status", &status);
             // First login of an account: keep its new session as soon as Riot writes it.
-            let captured = shared.switcher.lock().map(|sw| sw.capture_if_new().unwrap_or(false)).unwrap_or(false);
+            let captured = shared
+                .switcher
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .capture_if_new()
+                .unwrap_or(false);
             if captured {
                 let _ = app.emit("accounts-changed", ());
             }
@@ -66,10 +69,7 @@ fn start_polling(app: AppHandle, shared: Shared) {
 /// Tray "Thoát": confirm when some account still has the owner's settings pending.
 fn quit_flow(app: AppHandle, shared: Shared) {
     std::thread::spawn(move || {
-        let status = match shared.carrier.lock() {
-            Ok(c) => c.status(),
-            Err(_) => return app.exit(0),
-        };
+        let status = shared.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner).status();
         if status.pending.is_empty() {
             return app.exit(0);
         }
