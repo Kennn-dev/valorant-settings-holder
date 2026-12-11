@@ -18,6 +18,24 @@ describe("ConfirmDialog", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("escape_works_after_clicking_backdrop", async () => {
+    const { onCancel } = setup();
+    await userEvent.click(document.querySelector(".overlay")!);
+    await userEvent.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("focus_returns_to_opener", () => {
+    const opener = document.createElement("button");
+    document.body.appendChild(opener);
+    opener.focus();
+    const { unmount } = render(<ConfirmDialog message="?" confirm="Có" cancel="Không" onConfirm={() => {}} onCancel={() => {}} />);
+    expect(opener).not.toHaveFocus();
+    unmount();
+    expect(opener).toHaveFocus();
+    opener.remove();
+  });
+
   it("tab_stays_inside_dialog", async () => {
     setup();
     expect(screen.getByRole("button", { name: "Xoá" })).toHaveFocus();

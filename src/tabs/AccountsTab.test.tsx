@@ -163,6 +163,16 @@ describe("AccountsTab", () => {
     await waitFor(() => expect(api.importCurrent).toHaveBeenCalledWith("Nhat"));
   });
 
+  it("import_with_no_signed_in_account_says_so", async () => {
+    api.listAccounts.mockResolvedValue([]);
+    api.startupInfo.mockResolvedValue({ hasLiveSession: true, accountsEmpty: true, unreadable: false });
+    api.importCurrent.mockResolvedValue(null);
+    renderTab();
+    await userEvent.type(await screen.findByLabelText("Tên gợi nhớ"), "Nhat");
+    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(await screen.findByText("Riot Client chưa đăng nhập acc nào (hoặc chưa tick Stay signed in). Dùng + Thêm acc.")).toBeInTheDocument();
+  });
+
   it("import_save_disabled_while_running", async () => {
     api.listAccounts.mockResolvedValue([]);
     api.startupInfo.mockResolvedValue({ hasLiveSession: true, accountsEmpty: true, unreadable: false });

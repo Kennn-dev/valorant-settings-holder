@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   shopList: vi.fn(),
   shopRefresh: vi.fn(),
   onAccountsChanged: vi.fn(),
+  onStatus: vi.fn(),
 }));
 vi.mock("../api", async (orig) => ({ ...(await orig<object>()), ...api }));
 
@@ -38,6 +39,7 @@ function renderTab(onGoAccounts = vi.fn()) {
 beforeEach(() => {
   vi.clearAllMocks();
   api.onAccountsChanged.mockResolvedValue(() => {});
+  api.onStatus.mockResolvedValue(() => {});
 });
 
 describe("ShopTab", () => {
@@ -157,6 +159,42 @@ describe("ShopTab", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("read_in_flight_survives_tab_switch", async () => {
+    let finish: (v: ShopView) => void = () => {};
+    api.shopList.mockResolvedValue({ nextReset, accounts: [view({ state: "stale", offers: [] })] });
+    api.shopRefresh.mockReturnValue(new Promise<ShopView>((r) => (finish = r)));
+    const first = render(
+      <I18nProvider lang="vi">
+        <ShopTab onGoAccounts={vi.fn()} />
+      </I18nProvider>,
+    );
+    await waitFor(() => expect(api.shopRefresh).toHaveBeenCalledTimes(1));
+    first.unmount();
+    renderTab();
+    const card = (await screen.findByText("Nhat")).closest("article")!;
+    await waitFor(() => expect(card).toHaveAttribute("aria-busy", "true"));
+    finish(view({}));
+    expect(await screen.findByText("Prime Vandal")).toBeInTheDocument();
+    expect(api.shopRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads_again_when_the_game_closes", async () => {
+    let push: (s: { gameRunning: boolean }) => void = () => {};
+    api.onStatus.mockImplementation((cb: typeof push) => {
+      push = cb;
+      return Promise.resolve(() => {});
+    });
+    api.shopList.mockResolvedValue({ nextReset, accounts: [view({ state: "stale", offers: [] })] });
+    api.shopRefresh
+      .mockRejectedValueOnce({ kind: "gameRunningShop", message: "", details: "" })
+      .mockResolvedValue(view({}));
+    renderTab();
+    await screen.findByText("Đang chơi game — shop của acc này sẽ đọc sau khi tắt game.");
+    push({ gameRunning: true });
+    push({ gameRunning: false });
+    expect(await screen.findByText("Prime Vandal")).toBeInTheDocument();
   });
 
   it("countdown_formats_hh_mm_ss", () => {

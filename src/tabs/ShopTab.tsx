@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   errorMessage,
   isUiError,
   onAccountsChanged,
+  onStatus,
   shopList,
   shopRefresh,
   type ShopList,
@@ -21,9 +28,19 @@ const NOTES: Record<string, Note | undefined> = {
   gameRunningShop: "gameRunning",
 };
 
-/** Accounts being read right now. Module-wide so a remount (or React's dev
- *  double effects) never reads — and rotates — the same session twice. */
-const inflight = new Set<string>();
+/** Reads in flight, by account. Module-wide so a remount (switching tabs, or
+ *  React's dev double effects) joins the running read instead of starting a
+ *  second one — each read rotates the account's session. */
+const pending = new Map<string, Promise<ShopView>>();
+
+function readOnce(id: string, stopClient: boolean): Promise<ShopView> {
+  let p = pending.get(id);
+  if (!p) {
+    p = shopRefresh(id, stopClient).finally(() => pending.delete(id));
+    pending.set(id, p);
+  }
+  return p;
+}
 
 const readable = (v: ShopView) => v.state === "ok" || v.state === "stale";
 
@@ -57,11 +74,9 @@ export default function ShopTab({
   const refresh = useCallback(
     async (ids: string[], stopClient = false) => {
       for (const id of ids) {
-        if (inflight.has(id)) continue;
-        inflight.add(id);
         setLoading((s) => new Set(s).add(id));
         try {
-          const v = await shopRefresh(id, stopClient);
+          const v = await readOnce(id, stopClient);
           setList(
             (l) =>
               l && {
@@ -76,7 +91,6 @@ export default function ShopTab({
           if (note) setNotes((m) => ({ ...m, [id]: note }));
           else setErrors((m) => ({ ...m, [id]: toError(e) }));
         } finally {
-          inflight.delete(id);
           setLoading((s) => {
             const n = new Set(s);
             n.delete(id);
@@ -116,6 +130,30 @@ export default function ShopTab({
       .catch(() => {});
   }, [load]);
   useEffect(() => () => window.clearTimeout(retry.current), []);
+
+  // "Will be read after the game closes": do it when the game stops.
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
+  useEffect(() => {
+    let wasRunning = false;
+    let off: (() => void) | undefined;
+    let alive = true;
+    onStatus((s) => {
+      if (wasRunning && !s.gameRunning) {
+        const waiting = Object.entries(notesRef.current)
+          .filter(([, n]) => n === "gameRunning")
+          .map(([id]) => id);
+        if (waiting.length) void refresh(waiting);
+      }
+      wasRunning = s.gameRunning;
+    })
+      .then((u) => (alive ? (off = u) : u()))
+      .catch(() => {});
+    return () => {
+      alive = false;
+      off?.();
+    };
+  }, [refresh]);
 
   useEffect(() => {
     load().catch(() => {});

@@ -178,9 +178,22 @@ export default function AccountsTab({
               if (!importLabel.trim() || busy) return;
               setBusy(true);
               void simple(() =>
-                importCurrent(importLabel.trim()).then(() =>
-                  setStartup({ ...startup!, accountsEmpty: false }),
-                ),
+                importCurrent(importLabel.trim()).then((id) => {
+                  if (id) {
+                    setStartup({ ...startup!, accountsEmpty: false });
+                  } else {
+                    // Riot's file had no "Stay signed in" session after all.
+                    setStartup({ ...startup!, hasLiveSession: false });
+                    setNotice({
+                      kind: "error",
+                      error: {
+                        kind: "other",
+                        message: t("import.none"),
+                        details: "",
+                      },
+                    });
+                  }
+                }),
               ).finally(() => setBusy(false));
             }}
           >

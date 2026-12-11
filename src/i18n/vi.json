@@ -89,5 +89,6 @@
   "shop.gameRunning": "Đang chơi game — shop của acc này sẽ đọc sau khi tắt game.",
   "error.kind.shopBusy": "Đang đọc shop, đợi vài giây rồi thử lại.",
   "acc.emptyPassword": "(trống)",
-  "common.close": "Đóng"
+  "common.close": "Đóng",
+  "import.none": "Riot Client chưa đăng nhập acc nào (hoặc chưa tick Stay signed in). Dùng + Thêm acc."
 }

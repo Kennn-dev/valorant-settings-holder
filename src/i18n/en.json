@@ -89,5 +89,6 @@
   "shop.gameRunning": "Playing — this account's shop will be read after the game closes.",
   "error.kind.shopBusy": "Reading a shop, try again in a few seconds.",
   "acc.emptyPassword": "(empty)",
-  "common.close": "Close"
+  "common.close": "Close",
+  "import.none": "Riot Client isn't signed in to an account (or Stay signed in wasn't ticked). Use + Add account."
 }
