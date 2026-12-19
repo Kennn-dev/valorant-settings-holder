@@ -51,6 +51,8 @@ Phần DPAPI chỉ biên dịch trên Windows; CI (`.github/workflows/ci.yml`) b
 
 Xem [`RELEASING.md`](RELEASING.md): tạo khóa ký cập nhật một lần, rồi đẩy tag `vX.Y.Z` để GitHub Actions build file cài và tạo Release (kèm tự cập nhật).
 
+Logo design by @Kong.viet
+
 ## Tài liệu
 
 Thiết kế và kế hoạch nằm trong `docs/` (ý tưởng v3 "xem shop hằng ngày" ở `docs/ideas/valorant-shop.md`).
