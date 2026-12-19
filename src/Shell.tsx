@@ -20,6 +20,11 @@ import SettingsTab from "./tabs/SettingsTab";
 import ShopTab from "./tabs/ShopTab";
 import "./theme.css";
 
+/** Re-check for an update at most this often (on window focus). */
+export const UPDATE_RECHECK_MS = 30 * 60 * 1000;
+/** Background re-check while the app sits in the tray. */
+export const UPDATE_POLL_MS = 6 * 60 * 60 * 1000;
+
 const DEFAULT_CONFIG: AppConfig = {
   theme: "dark",
   lang: "vi",
@@ -65,10 +70,24 @@ function Frame({
   }, []);
   const tabs: Tab[] = ["shop", "accounts", "settings"];
 
+  // The app lives in the tray for days, so checking only at startup misses
+  // releases: check again every few hours and when the window comes back.
   useEffect(() => {
-    checkUpdate()
-      .then((u) => u && setUpdate(u.version))
-      .catch(() => {});
+    let last: number | null = null;
+    const check = () => {
+      if (last !== null && Date.now() - last < UPDATE_RECHECK_MS) return;
+      last = Date.now();
+      checkUpdate()
+        .then((u) => u && setUpdate(u.version))
+        .catch(() => {});
+    };
+    check();
+    const timer = window.setInterval(check, UPDATE_POLL_MS);
+    window.addEventListener("focus", check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
   }, []);
   return (
     <main className="app">
