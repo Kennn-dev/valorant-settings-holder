@@ -15,6 +15,7 @@ export type Status = {
   canSave: boolean;
   canApply: boolean;
   canRestore: boolean;
+  canReload: boolean;
 };
 
 export type Theme = "dark" | "light";
@@ -49,6 +50,7 @@ export const getStatus = () => invoke<Status>("get_status");
 export const saveMine = () => invoke<string>("save_mine");
 export const applySettings = () => invoke<string>("apply");
 export const restoreSettings = () => invoke<string>("restore");
+export const reloadMine = () => invoke<string>("reload_mine");
 export const onStatus = (cb: (s: Status) => void) => listen<Status>("status", (e) => cb(e.payload));
 
 // accounts

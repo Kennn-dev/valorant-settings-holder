@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Status } from "../api";
@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   saveMine: vi.fn(),
   applySettings: vi.fn(),
   restoreSettings: vi.fn(),
+  reloadMine: vi.fn(),
   onStatus: vi.fn(),
 }));
 vi.mock("../api", async (orig) => ({ ...(await orig<object>()), ...api }));
@@ -33,6 +34,7 @@ function status(over: Partial<Status> = {}): Status {
     canSave: true,
     canApply: true,
     canRestore: false,
+    canReload: false,
     ...over,
   };
 }
@@ -90,5 +92,29 @@ describe("App", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("không ghi được settings lên server: HTTP 500"),
     );
+  });
+
+  it("reload_hidden_on_borrowed_account", async () => {
+    api.getStatus.mockResolvedValue(status());
+    render(<App />);
+    await screen.findByText(/đã lưu 25\/11 21:40/);
+    expect(screen.queryByRole("button", { name: "Lấy lại settings đã lưu" })).toBeNull();
+  });
+
+  it("reload_on_own_account_asks_then_writes", async () => {
+    api.getStatus.mockResolvedValue(
+      status({ account: "me#VN2", accountPuuid: "me", isMyAccount: true, canApply: false, canReload: true }),
+    );
+    api.reloadMine.mockResolvedValue("me#VN2");
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Lấy lại settings đã lưu" }));
+    expect(api.reloadMine).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("25/11 21:40");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Lấy lại settings đã lưu" }),
+    );
+    expect(api.reloadMine).toHaveBeenCalledOnce();
+    expect(await screen.findByText(/Đã đưa settings đã lưu trở lại me#VN2/)).toBeInTheDocument();
   });
 });

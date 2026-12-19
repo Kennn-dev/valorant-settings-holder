@@ -59,6 +59,11 @@ impl Store {
         write_json_atomic(path, mine)
     }
 
+    /// Keeps what my account held before my saved settings were put back on it.
+    pub fn save_before_reload(&self, current: &MySettings) -> anyhow::Result<()> {
+        write_json_atomic(&self.paths.before_reload, current)
+    }
+
     pub fn load_backup(&self, puuid: &str) -> anyhow::Result<Option<Backup>> {
         read_json(&self.paths.backup(puuid))
     }

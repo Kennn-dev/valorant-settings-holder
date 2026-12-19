@@ -4,10 +4,12 @@ import {
   errorMessage,
   getStatus,
   onStatus,
+  reloadMine,
   restoreSettings,
   saveMine,
   type Status,
 } from "../api";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { useT } from "../i18n";
 
 type Notice = { kind: "ok" | "error"; text: string } | null;
@@ -24,6 +26,7 @@ export default function SettingsTab() {
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
+  const [confirmReload, setConfirmReload] = useState(false);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -88,6 +91,16 @@ export default function SettingsTab() {
           >
             {t("settings.save")}
           </button>
+          {s?.isMyAccount && (
+            <button
+              type="button"
+              className="btn btn-quiet"
+              disabled={busy || !s?.canReload}
+              onClick={() => setConfirmReload(true)}
+            >
+              {t("settings.reload")}
+            </button>
+          )}
         </section>
 
         <section className="panel" aria-labelledby="acc-h">
@@ -151,6 +164,21 @@ export default function SettingsTab() {
         >
           {notice.text}
         </p>
+      )}
+
+      {confirmReload && s?.mySavedAt && (
+        <ConfirmDialog
+          message={t("settings.reloadConfirm", {
+            time: formatSavedAt(s.mySavedAt),
+          })}
+          confirm={t("settings.reload")}
+          cancel={t("form.cancel")}
+          onCancel={() => setConfirmReload(false)}
+          onConfirm={() => {
+            setConfirmReload(false);
+            run(reloadMine, (name) => t("settings.reloadOk", { name }));
+          }}
+        />
       )}
 
       {s && s.pending.length > 0 && (

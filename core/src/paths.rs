@@ -10,6 +10,8 @@ pub const V1_DATA_DIR_NAME: &str = "valorant-settings-carrier";
 pub struct AppPaths {
     pub root: PathBuf,
     pub my_settings: PathBuf,
+    /// What my account held right before "reload my settings" overwrote it.
+    pub before_reload: PathBuf,
     pub backups_dir: PathBuf,
     pub config: PathBuf,
     pub accounts: PathBuf,
@@ -23,6 +25,7 @@ impl AppPaths {
         Self {
             root: root.to_path_buf(),
             my_settings: root.join("my-settings.json"),
+            before_reload: root.join("my-settings.before-reload.json"),
             backups_dir: root.join("backups"),
             config: root.join("config.json"),
             accounts: root.join("accounts.dat"),

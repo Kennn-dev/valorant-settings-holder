@@ -11,6 +11,7 @@ pub const MSG_NO_API: &str = "Mở Valorant để dùng";
 pub const MSG_OWN_ACCOUNT: &str = "Đây là acc của bạn";
 pub const MSG_NOT_SAVED: &str = "Chưa lưu settings của bạn";
 pub const MSG_NOTHING_TO_RESTORE: &str = "Acc này không có settings nào cần trả";
+pub const MSG_NOT_OWN_ACCOUNT: &str = "Chỉ lấy lại được trên acc của bạn";
 pub const MSG_SAVE_ON_BORROWED: &str = "Acc này đang mang settings của bạn — hãy Trả lại trước, rồi lưu trên acc của bạn";
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
@@ -33,6 +34,9 @@ pub struct Status {
     pub can_save: bool,
     pub can_apply: bool,
     pub can_restore: bool,
+    /// On my own account: write my saved settings back over whatever it has now
+    /// (e.g. after lending the account and someone changed them).
+    pub can_reload: bool,
 }
 
 pub struct Carrier<R: RiotApi, G: GameProbe, I: IniStore> {
@@ -91,6 +95,7 @@ impl<R: RiotApi, G: GameProbe, I: IniStore> Carrier<R, G, I> {
             can_save: api && !current_pending,
             can_apply: api && mine.is_some() && !is_mine,
             can_restore: api && current_pending,
+            can_reload: api && is_mine,
         }
     }
 
@@ -131,6 +136,24 @@ impl<R: RiotApi, G: GameProbe, I: IniStore> Carrier<R, G, I> {
                 taken_at: now(),
             })?;
         }
+        self.riot.put_settings(&s, &mine.snapshot.server).context("không ghi được settings lên server")?;
+        if let Some(ini) = &mine.snapshot.ini {
+            self.ini.write(&s.puuid, ini)?;
+        }
+        Ok(s.display_name)
+    }
+
+    /// On my own account, puts my saved settings back (server + INI). What the
+    /// account held just before is kept in `my-settings.before-reload.json`
+    /// so a mistaken click can be undone by hand. Returns the account name.
+    pub fn reload_mine(&self) -> anyhow::Result<String> {
+        let s = self.session()?;
+        let mine = self.store.load_mine()?.ok_or_else(|| anyhow!(MSG_NOT_SAVED))?;
+        if s.puuid != mine.puuid {
+            return Err(anyhow!(MSG_NOT_OWN_ACCOUNT));
+        }
+        let current = Snapshot { server: self.riot.get_settings(&s)?, ini: self.ini.read(&s.puuid)? };
+        self.store.save_before_reload(&MySettings { puuid: s.puuid.clone(), snapshot: current, saved_at: now() })?;
         self.riot.put_settings(&s, &mine.snapshot.server).context("không ghi được settings lên server")?;
         if let Some(ini) = &mine.snapshot.ini {
             self.ini.write(&s.puuid, ini)?;
@@ -311,6 +334,47 @@ mod tests {
         assert_eq!(m.puuid, "me");
         assert_eq!(m.snapshot.server, serde_json::json!({"sens": 0.25}));
         assert_eq!(m.snapshot.ini.as_deref(), Some("new-ini"));
+    }
+
+    #[test]
+    fn reload_mine_overwrites_changes_on_own_account() {
+        let r = Rig::new();
+        r.login("me");
+        // Someone borrowed my account and changed things in game.
+        r.riot.0.borrow_mut().settings.insert("me".into(), serde_json::json!({"sens": 2.0}));
+        r.ini.0.borrow_mut().files.insert("me".into(), "their-ini".into());
+        let c = carrier(&r);
+        assert!(c.status().can_reload);
+        assert_eq!(c.reload_mine().unwrap(), "me#VN2");
+        assert_eq!(r.riot.0.borrow().settings["me"], mine_server());
+        assert_eq!(r.ini.0.borrow().files["me"], "my-ini");
+        // Saved settings untouched, overwritten state kept aside.
+        assert_eq!(r.store().load_mine().unwrap().unwrap().snapshot.server, mine_server());
+        let before: MySettings =
+            serde_json::from_str(&std::fs::read_to_string(&r.paths.before_reload).unwrap()).unwrap();
+        assert_eq!(before.snapshot.server, serde_json::json!({"sens": 2.0}));
+        assert_eq!(before.snapshot.ini.as_deref(), Some("their-ini"));
+    }
+
+    #[test]
+    fn reload_mine_refused_on_other_account() {
+        let r = Rig::new();
+        let c = carrier(&r);
+        assert!(!c.status().can_reload);
+        assert_eq!(c.reload_mine().unwrap_err().to_string(), MSG_NOT_OWN_ACCOUNT);
+        assert!(r.riot.0.borrow().puts.is_empty());
+        assert!(!r.paths.before_reload.exists());
+    }
+
+    #[test]
+    fn reload_mine_refused_without_saved_settings() {
+        let r = Rig::new();
+        std::fs::remove_file(&r.paths.my_settings).unwrap();
+        r.login("me");
+        let c = carrier(&r);
+        assert!(!c.status().can_reload);
+        assert_eq!(c.reload_mine().unwrap_err().to_string(), MSG_NOT_SAVED);
+        assert!(r.riot.0.borrow().puts.is_empty());
     }
 
     #[test]
