@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useT } from "../i18n";
+import logo from "../assets/logo.png";
 
 /** Custom window title bar (window has no OS decorations). Drag anywhere on it. */
 export default function TitleBar({ children }: { children?: ReactNode }) {
@@ -8,8 +9,7 @@ export default function TitleBar({ children }: { children?: ReactNode }) {
   return (
     <header className="titlebar" data-tauri-drag-region data-testid="titlebar">
       <span className="tb-brand" data-tauri-drag-region>
-        {/* Placeholder logo — thay bằng <img className="tb-logo" src=… /> khi có logo */}
-        <span className="tb-logo" aria-hidden="true">B</span>
+        <img className="tb-logo" src={logo} alt="" aria-hidden="true" draggable={false} />
         <span className="tb-name">
           <span className="tb-app">Bình Dân</span>
           <span className="tb-sub">Manager</span>

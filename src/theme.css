@@ -63,10 +63,8 @@ button { font: inherit; color: inherit; }
 }
 .tb-brand { display: flex; align-items: center; gap: 10px; }
 /* Placeholder logo badge (angular, matches the corner-cut theme). Swap for a real logo later. */
-.tb-logo {
-  flex: none; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
-  background: var(--accent); color: #fff; font: 700 15px/1 var(--font-display); clip-path: var(--clip-sm);
-}
+/* 52px pixel-art logo: 1:1 on 200% screens, smoothly downscaled elsewhere. */
+.tb-logo { flex: none; width: 26px; height: 26px; pointer-events: none; }
 .tb-name { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
 .tb-app { font: 700 18px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.01em; color: var(--accent); white-space: nowrap; }
 .tb-sub { font: 500 12px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.16em; color: var(--muted); }
