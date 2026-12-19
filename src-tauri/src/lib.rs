@@ -151,6 +151,7 @@ pub fn run() {
             commands::save_mine,
             commands::apply,
             commands::restore,
+            commands::reload_mine,
             commands::list_accounts,
             commands::add_account,
             commands::update_account,

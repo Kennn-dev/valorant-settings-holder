@@ -34,6 +34,7 @@ mod tests {
             can_save: true,
             can_apply: true,
             can_restore: pending_current,
+            can_reload: false,
         }
     }
 

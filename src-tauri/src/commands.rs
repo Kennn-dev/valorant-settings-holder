@@ -84,6 +84,11 @@ pub async fn apply(state: State<'_, Shared>) -> Result<String, UiError> {
 }
 
 #[tauri::command]
+pub async fn reload_mine(state: State<'_, Shared>) -> Result<String, UiError> {
+    run(&state, "reload_mine", |s| s.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner).reload_mine()).await
+}
+
+#[tauri::command]
 pub async fn restore(state: State<'_, Shared>) -> Result<String, UiError> {
     run(&state, "restore", |s| s.carrier.lock().unwrap_or_else(std::sync::PoisonError::into_inner).restore()).await
 }
