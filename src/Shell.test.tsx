@@ -103,6 +103,24 @@ describe("Shell", () => {
     expect(api.installUpdate).toHaveBeenCalledOnce();
   });
 
+  it("update_rechecked_when_window_refocused_later", async () => {
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    render(<Shell />);
+    await screen.findByText("shop-tab-body");
+    expect(api.checkUpdate).toHaveBeenCalledTimes(1);
+    // Focus right away: throttled, no new request.
+    window.dispatchEvent(new Event("focus"));
+    expect(api.checkUpdate).toHaveBeenCalledTimes(1);
+    // A release appears while the app sits in the tray.
+    api.checkUpdate.mockResolvedValue({ version: "0.2.1" });
+    now += 31 * 60 * 1000;
+    window.dispatchEvent(new Event("focus"));
+    expect(await screen.findByText("Có bản mới 0.2.1")).toBeInTheDocument();
+    expect(api.checkUpdate).toHaveBeenCalledTimes(2);
+    clock.mockRestore();
+  });
+
   it("update_install_failure_is_shown", async () => {
     api.checkUpdate.mockResolvedValue({ version: "0.2.1" });
     api.installUpdate.mockRejectedValue({ kind: "other", message: "chữ ký không hợp lệ", details: "d" });
